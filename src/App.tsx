@@ -8,6 +8,7 @@ import { DesktopUpdate } from './components/DesktopUpdate'
 import { HomeWallpaperBackdrop, useHomeWallpaper } from './components/HomeWallpaperBackdrop'
 import { Spinner } from './components/Icons'
 import { PromptDialog } from './components/PromptDialog'
+import { PageFind } from './components/PageFind'
 import { createQuickTodo } from './todos/createQuickTodo'
 import { useAppStore } from './app/AppStore'
 import type { HomeIntent, MusicTrack, PomodoroMode, ResourceItem, ToolId, WorkspaceToolId } from './shared/types'
@@ -52,9 +53,11 @@ export default function App() {
   const [nowPlayingAmbient, setNowPlayingAmbient] = useState<ResourceItem | null>(null)
   const [pageScrolled, setPageScrolled] = useState(false)
   const [wallpaperSettingsOpen, setWallpaperSettingsOpen] = useState(false)
+  const pageContent = useRef<HTMLElement>(null)
   const { activeTool, taskView, collectionView, musicSection, musicView, utilityView, navigate } = useWorkspaceNavigation()
   const [homeIntent, setHomeIntent] = useState<HomeIntent | null>(null)
   const visibleTool = activeTool === 'settings' ? 'home' : activeTool
+  const pageKey = { home: 'home', notes: 'notes', tasks: `tasks/${taskView}`, collection: `collection/${collectionView}`, music: `music/${musicSection}/${musicView}`, tools: `tools/${utilityView}` }[visibleTool]
   const isHome = visibleTool === 'home'
   const wallpaper = useHomeWallpaper(snapshot?.settings.homeWallpapers, !isHome || wallpaperSettingsOpen)
   const ready = !loading && Boolean(snapshot)
@@ -79,7 +82,7 @@ export default function App() {
   useEffect(() => {
     if (!isAndroid) return
     const listener = CapacitorApp.addListener('backButton', () => {
-      if (document.querySelector('[role="dialog"][data-state="open"]')) {
+      if (document.querySelector('[data-page-find-bar], [role="dialog"][data-state="open"]')) {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))
       } else if (settingsOpen) setSettingsOpen(false)
       else if (mobileOpen) setMobileOpen(false)
@@ -265,7 +268,7 @@ export default function App() {
   const pomodoroProgress = Math.min(100, Math.max(0, ((pomodoroTotal - snapshot.pomodoro.secondsRemaining) / pomodoroTotal) * 100))
   const pomodoroTime = `${String(Math.floor(snapshot.pomodoro.secondsRemaining / 60)).padStart(2, '0')}:${String(snapshot.pomodoro.secondsRemaining % 60).padStart(2, '0')}`
 
-  return <BirthdayNotifications><TooltipProvider><div className={`app-shell${isHome ? ' app-shell-home' : ''}`} style={{ '--sidebar-width': `${renderedSidebarWidth}px`, '--wallpaper-image': wallpaper.backgroundImage } as CSSProperties}>
+  return <BirthdayNotifications><TooltipProvider><div className={`app-shell${isHome ? ' app-shell-home' : ''}`} data-page-scrolled={pageScrolled} style={{ '--sidebar-width': `${renderedSidebarWidth}px`, '--wallpaper-image': wallpaper.backgroundImage } as CSSProperties}>
     <HomeWallpaperBackdrop {...wallpaper} />
     <Sidebar active={activeTool} taskView={taskView} collectionView={collectionView} musicSection={musicSection} musicView={musicView} collapsed={snapshot.settings.sidebarCollapsed} width={renderedSidebarWidth} mobileOpen={mobileOpen} settingsOpen={settingsOpen} funFeaturesOpen={funFeaturesOpen} nowPlaying={nowPlaying} nowPlayingAmbient={nowPlayingAmbient} onSelect={selectTool} onSelectTaskView={(view) => selectView('tasks', view)} onSelectCollectionView={(view) => selectView('collection', view)} onSelectMusicSection={(section) => selectView('music', section === 'library' ? musicView : section)} onSelectMusicView={(view) => selectView('music', view)} onOpenSettings={openSettings} onOpenFunFeatures={openFunFeatures} onOpenQuickTodo={openQuickTodo} onResize={resizeSidebar} onOpen={() => setMobileOpen(true)} onClose={() => setMobileOpen(false)} />
     {isElectron() && <div className={`app-titlebar ${pageScrolled ? 'scrolled' : ''} ${snapshot.pomodoro.running ? 'pomodoro-running' : ''}`}>
@@ -276,7 +279,7 @@ export default function App() {
       </button>}
       {snapshot.pomodoro.running && <i className="pomodoro-titlebar-progress" style={{ '--pomodoro-progress': `${pomodoroProgress}%` } as CSSProperties} aria-hidden="true" />}
     </div>}
-    <main className="content-shell" onScrollCapture={(event) => {
+    <main ref={pageContent} className="content-shell" onScrollCapture={(event) => {
       const target = event.target
       if (target instanceof HTMLElement) setPageScrolled((current) => {
         const next = target.scrollTop > 0
@@ -292,6 +295,7 @@ export default function App() {
       </Suspense>
       <div className={`save-indicator ${error ? 'error' : ''}`}>{error || (saving ? '正在保存…' : '')}</div>
     </main>
+    {(isAndroid || isElectron()) && <PageFind content={pageContent} android={isAndroid} pageKey={pageKey} />}
     <Suspense fallback={null}>{settingsMounted && <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />}</Suspense>
     <DeskCompanion settings={snapshot.settings.deskCompanion} />
     <FunFeaturesDialog open={funFeaturesOpen} onOpenChange={setFunFeaturesOpen} />

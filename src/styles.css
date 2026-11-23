@@ -240,6 +240,37 @@ button, select { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .48; }
 input, textarea, select { color: var(--text); }
 ::selection { background: var(--selection-bg); color: var(--selection-foreground); }
+::highlight(page-find-matches) { background-color: var(--selection-bg); color: var(--selection-foreground); text-decoration: underline; }
+::highlight(page-find-current) { background-color: var(--brand); color: var(--primary-foreground); text-decoration: underline; }
+.page-find-bar {
+  position: fixed;
+  z-index: 34;
+  inset-block-start: calc(var(--titlebar-height) + 8px);
+  inset-inline-end: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: min(390px, calc(100% - 24px));
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  -webkit-app-region: no-drag;
+}
+.page-find-bar input { flex: 1; font-size: 14px; }
+.page-find-bar input:focus-visible { border-color: var(--brand); }
+.page-find-count { min-width: 3em; padding-inline: 4px; color: var(--muted-text); font-size: 13px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.page-find-trigger { -webkit-app-region: no-drag; }
+.page-find-trigger:not(.mobile-menu) { position: fixed; z-index: 32; inset-block-start: 8px; width: 44px; height: 44px; background: var(--surface); color: var(--text); }
+html[data-platform='android'] .page-find-bar [data-slot='button'] { width: 44px; height: 44px; }
+.dialog-page-find { display: contents; }
+.dialog-page-find .page-find-bar { position: absolute; inset-block-start: 6px; }
+.dialog-page-find .page-find-trigger:not(.mobile-menu) { position: absolute; inset: 6px 48px auto auto; box-shadow: var(--shadow); }
+@media (min-width: 761px) {
+  .page-find-trigger { inset-inline-start: calc(var(--sidebar-width) + 12px); }
+}
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted-text) 34%, transparent); border: 3px solid transparent; background-clip: padding-box; border-radius: 20px; }
 
@@ -628,7 +659,7 @@ input, textarea, select { color: var(--text); }
 }
 @media (max-width: 760px) {
   .app-shell-home .app-titlebar { left: 0; }
-  .app-shell-home .app-titlebar-drag { left: 96px; }
+  .app-shell-home .app-titlebar-drag { left: 142px; }
   .app-shell-home .mobile-menu { z-index: 31; border-color: var(--line); background: color-mix(in srgb, var(--surface) 87%, transparent); color: var(--text); }
   .home-layout { padding-top: 62px; }
   .wallpaper-layer { background-position: 58% center; }
@@ -2335,7 +2366,31 @@ input[type='range'] { height: 3px; accent-color: var(--brand); }
   .goal-space-controls { right: 12px; bottom: 12px; }
   .goal-space-scale { left: 12px; bottom: 12px; }
   .goals-heading-actions { align-items: stretch; flex-direction: column-reverse; }
-  .app-shell { --mobile-sidebar-duration: .28s; --mobile-sidebar-easing: cubic-bezier(.22, 1, .36, 1); }
+  .app-shell {
+    --mobile-sidebar-duration: .28s;
+    --mobile-sidebar-easing: cubic-bezier(.22, 1, .36, 1);
+    --mobile-toolbar-button-top: 13px;
+    --mobile-toolbar-button-size: 34px;
+    --mobile-toolbar-clearance: calc(var(--mobile-toolbar-button-top) + var(--mobile-toolbar-button-size) + 8px);
+  }
+  .app-shell::after {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 24;
+    height: calc(var(--mobile-toolbar-clearance) + 14px);
+    background: linear-gradient(to bottom, var(--bg) var(--mobile-toolbar-clearance), transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease;
+  }
+  .app-shell[data-page-scrolled='true']::after { opacity: 1; }
+  .app-shell .app-titlebar, .app-shell-home .app-titlebar.scrolled {
+    border-bottom-color: transparent;
+    background: transparent;
+    backdrop-filter: none;
+  }
+  .pomodoro-titlebar-progress { top: var(--mobile-toolbar-clearance); bottom: auto; }
   .sidebar { --mobile-sidebar-width: min(300px, 100vw); position: fixed; z-index: 40; left: 0; top: 0; bottom: 0; flex-basis: var(--mobile-sidebar-width); width: var(--mobile-sidebar-width); transform: translateX(calc(-100% - 50px)); background: var(--sidebar-bg); backdrop-filter: none; box-shadow: var(--shadow); }
   .sidebar::before { content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; width: 100vw; background: linear-gradient(var(--sidebar-wallpaper-tint), var(--sidebar-wallpaper-tint)), var(--wallpaper-image) 58% center / cover; filter: blur(24px); clip-path: inset(0 calc(100% - var(--mobile-sidebar-width)) 0 0); pointer-events: none; }
   .sidebar, .sidebar-backdrop {
@@ -2369,8 +2424,9 @@ input[type='range'] { height: 3px; accent-color: var(--brand); }
     transition: opacity var(--mobile-sidebar-duration) var(--mobile-sidebar-easing), visibility var(--mobile-sidebar-duration) var(--mobile-sidebar-easing);
   }
   .sidebar-backdrop.mobile-open { opacity: 1; }
-  .mobile-menu { position: fixed; display: grid; place-items: center; z-index: 25; left: 16px; top: 13px; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+  .mobile-menu { position: fixed; display: grid; place-items: center; z-index: 25; left: 16px; top: var(--mobile-toolbar-button-top); width: var(--mobile-toolbar-button-size); height: var(--mobile-toolbar-button-size); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
   .mobile-quick-todo { left: 58px; z-index: 31; -webkit-app-region: no-drag; }
+  .mobile-menu.page-find-trigger { left: 100px; z-index: 31; }
   .page { padding: 61px 16px 30px; }
   .page-header h1 { font-size: 25px; }
   .page-header p { max-width: 260px; }
@@ -2604,6 +2660,7 @@ input[type='range'] { height: 3px; accent-color: var(--brand); }
 
 @media (prefers-reduced-motion: reduce) {
   .app-shell { --mobile-sidebar-duration: 0s; }
+  .app-shell::after { transition: none; }
   .now-playing-slot, .sidebar-now-playing { transition-duration: .01ms; }
   .music-wave i { animation: none; }
   .ambient-lines i, .spin, .ambient-now-playing-cover { animation: none; }
