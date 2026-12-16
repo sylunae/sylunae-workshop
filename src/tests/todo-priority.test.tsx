@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppStoreProvider, useAppStore } from '../app/AppStore'
 import { TasksPage, type TaskView } from '../pages/TasksPage'
@@ -106,5 +106,36 @@ describe('todo priority controls', () => {
     expect(quickTitles()).toEqual(['普通事项已编辑', '重要事项', '稍后处理', '已经完成'])
     expect(routineTitles()).toEqual(['每日拉伸', '每日阅读'])
     expect(storage.load).toHaveBeenCalledOnce()
+  })
+
+  it('restores a deleted temporary todo with its original fields', async () => {
+    await open()
+    const todo = screen.getByDisplayValue(base.title).closest<HTMLElement>('.todo-row')!
+    fireEvent.click(within(todo).getByRole('button', { name: '删除待办' }))
+    expect(store.snapshot!.todos.some((item) => item.id === base.id)).toBe(false)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    expect(store.snapshot!.todos.find((item) => item.id === base.id)).toEqual(base)
+    expect(screen.queryByRole('button', { name: '撤销' })).toBeNull()
+  })
+
+  it('keeps routine history until deletion is confirmed', async () => {
+    await open()
+    const row = screen.getByText(routine.title).closest<HTMLElement>('.todo-row')!
+    fireEvent.click(within(row).getByRole('button', { name: '完成例行待办' }))
+    fireEvent.click(within(row).getByRole('button', { name: '编辑例行待办' }))
+    const editDialog = screen.getByRole('dialog')
+    const requestDelete = () => fireEvent.click(within(editDialog).getByRole('button', { name: '删除' }))
+    requestDelete()
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '取消' }))
+    expect(store.snapshot!.recurringTodos.some((item) => item.id === routine.id)).toBe(true)
+    expect(store.snapshot!.todoCompletionRecords).toHaveLength(1)
+    requestDelete()
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '删除例行待办' }))
+    })
+    expect(store.snapshot!.recurringTodos.some((item) => item.id === routine.id)).toBe(false)
+    expect(store.snapshot!.todoCompletionRecords).toHaveLength(0)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })

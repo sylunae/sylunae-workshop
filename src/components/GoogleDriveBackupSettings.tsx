@@ -34,6 +34,7 @@ export function GoogleDriveBackupSettings({ api }: { api: DriveBackupAPI }) {
   const [missing, setMissing] = useState<string[]>([])
   const [rollbackAvailable, setRollbackAvailable] = useState(false)
   const [confirmRollback, setConfirmRollback] = useState(false)
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [message, setMessage] = useState<{ text: string; error?: boolean }>()
 
   useEffect(() => () => setPreviewOpen(false), [setPreviewOpen])
@@ -85,14 +86,19 @@ export function GoogleDriveBackupSettings({ api }: { api: DriveBackupAPI }) {
     }
   })
 
-  const disconnect = () => void run(async () => {
+  const disconnect = (showInDialog = false) => run(async () => {
     await api.disconnect()
     driveSync.setEnabled(false)
     setConnected(false)
     setAccount(undefined)
     setMissing([])
     setMessage({ text: '已断开此设备的连接。' })
-  })
+  }, showInDialog)
+
+  const requestDisconnect = () => {
+    if (driveSync.enabled) setConfirmDisconnect(true)
+    else void disconnect()
+  }
 
   const checkUpload = () => void run(async () => {
     setMissing([])
@@ -154,7 +160,7 @@ export function GoogleDriveBackupSettings({ api }: { api: DriveBackupAPI }) {
     {connecting && api.cancelConnect && <p className="settings-note" role="status">请在浏览器完成授权。若页面报错或已关闭，可以取消后重试。</p>}
     <div className="settings-actions">
       {configured === false && api.importDevelopmentClient && <Button variant="outline" disabled={working} onClick={importClient}>导入桌面 OAuth 配置</Button>}
-      {configured && <Button variant="outline" disabled={working} onClick={connected && driveSync.status.phase !== 'auth' ? disconnect : connect}>
+      {configured && <Button variant="outline" disabled={working} onClick={connected && driveSync.status.phase !== 'auth' ? requestDisconnect : connect}>
         {connected ? driveSync.status.phase === 'auth' ? '重新连接 Google Drive' : '断开连接' : '连接 Google Drive'}
       </Button>}
       {connecting && api.cancelConnect && <Button variant="outline" onClick={cancelConnect}>取消授权</Button>}
@@ -167,6 +173,9 @@ export function GoogleDriveBackupSettings({ api }: { api: DriveBackupAPI }) {
     {!upload && !restore && progressView}
     {message && <p className={'notice ' + (message.error ? 'error' : 'success')} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
     {missing.length > 0 && <ul className="google-drive-missing">{missing.map((item) => <li className="user-content" key={item}>{item}</li>)}</ul>}
+    <ConfirmDialog open={confirmDisconnect} onOpenChange={setConfirmDisconnect}
+      title="断开 Google Drive 连接？" description="断开后，此设备的自动同步将关闭。云端备份会继续保留。"
+      confirmLabel="断开连接" destructive icon={<Cloud />} onConfirm={() => disconnect(true)} />
     <ConfirmDialog open={Boolean(upload)} onOpenChange={(open) => { if (!open) { setUpload(undefined); setPreviewOpen(false) } }}
       title="替换云端最新备份？" confirmLabel="开始上传" destructive icon={<FileWarning />}
       description={upload && <>

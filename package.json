@@ -67,6 +67,7 @@
     "electron-builder": "latest",
     "electron-vite": "latest",
     "jsdom": "latest",
+    "katex": "0.19.1",
     "lucide-react": "latest",
     "radix-ui": "^1.6.7",
     "react": "latest",

@@ -42,6 +42,29 @@ function search(value: string) {
   fireEvent.change(screen.getByLabelText('搜索笔记'), { target: { value } })
 }
 
+it('inserts and edits LaTeX from the toolbar and saves the formula with the note', async () => {
+  snapshot.notes = [note('math', 'Math')]
+  mount()
+  const instance = await editor()
+  click('插入或编辑公式')
+  fireEvent.change(screen.getByRole('textbox', { name: 'LaTeX 公式源码' }), { target: { value: 'x^2' } })
+  click('插入')
+  expect(instance.view.dom.querySelector('[data-note-math="inline"] .katex')).toBeTruthy()
+
+  act(() => { instance.commands.setNodeSelection(1) })
+  fireEvent.keyDown(instance.view.dom, { key: 'Enter' })
+  const source = screen.getByRole('textbox', { name: 'LaTeX 公式源码' })
+  expect(source).toHaveProperty('value', 'x^2')
+  fireEvent.change(source, { target: { value: '\\frac{1}{2}' } })
+  click('保存')
+  act(() => { window.dispatchEvent(new Event('sylunae:flush-editors')) })
+  expect(snapshot.notes[0].content.content?.[0].content?.[0]).toMatchObject({
+    type: 'inlineMath', attrs: { latex: '\\frac{1}{2}' },
+  })
+  search('\\frac')
+  expect(screen.getByRole('button', { name: /^Math/ })).toBeTruthy()
+})
+
 async function editor() {
   await screen.findByLabelText('笔记标题')
   return (document.querySelector('.tiptap') as HTMLElement & { editor: Editor }).editor

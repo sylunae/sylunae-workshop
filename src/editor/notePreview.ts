@@ -6,7 +6,8 @@ export function contentPreview(content: JSONContent, limit = 160): string {
   let result = ''
   const visit = (node: JSONContent) => {
     if (result.length >= limit) return
-    if (node.text) result += node.text.slice(0, limit - result.length)
+    const text = node.type === 'inlineMath' || node.type === 'blockMath' ? node.attrs?.latex : node.text
+    if (typeof text === 'string') result += text.slice(0, limit - result.length)
     for (const child of node.content ?? []) {
       if (result.length >= limit) break
       if (result) result += ' '

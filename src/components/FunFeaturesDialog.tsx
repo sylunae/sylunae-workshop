@@ -19,6 +19,13 @@ const effect1ReleaseSound = 'resources/fun/desk-companion/effect1-release.mp3'
 const metalPipeSound = 'resources/fun/desk-companion/metal-pipe.wav'
 
 type SoundPreset = 'duck' | 'effect1' | 'metal-pipe' | 'silent' | 'custom'
+type CompanionAsset = 'image' | 'pressSound' | 'releaseSound'
+type CompanionAssetPatch = Partial<Pick<DeskCompanionCharacter, CompanionAsset | 'pressSoundName' | 'releaseSoundName'>>
+const companionAssets: CompanionAsset[] = ['image', 'pressSound', 'releaseSound']
+
+function isCustomAsset(source: string) {
+  return Boolean(source) && !source.replace(/^\//, '').startsWith('resources/fun/desk-companion/')
+}
 
 function currentSoundPreset(character: DeskCompanionCharacter): SoundPreset {
   if (character.pressSound === defaultPressSound && character.releaseSound === defaultReleaseSound) return 'duck'
@@ -40,6 +47,7 @@ export function FunFeaturesDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [assetError, setAssetError] = useState('')
   const [saved, setSaved] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [assetChange, setAssetChange] = useState<{ characterId: string; patch: CompanionAssetPatch; action: string } | null>(null)
   const feedbackTimer = useRef<number | null>(null)
   const characterInputRef = useRef<HTMLInputElement>(null)
   const pressInputRef = useRef<HTMLInputElement>(null)
@@ -70,20 +78,36 @@ export function FunFeaturesDialog({ open, onOpenChange }: { open: boolean; onOpe
     },
   }))
 
-  const patchCharacter = (patch: Partial<DeskCompanionCharacter>) => patchCompanion({
-    characters: companion.characters.map((item) => item.id === activeCharacter.id ? { ...item, ...patch } : item),
-  })
+  const patchCharacter = (patch: Partial<DeskCompanionCharacter>, characterId = activeCharacter.id) => update((state) => ({
+    ...state,
+    settings: {
+      ...state.settings,
+      deskCompanion: {
+        ...state.settings.deskCompanion,
+        characters: state.settings.deskCompanion.characters.map((item) => item.id === characterId ? { ...item, ...patch } : item),
+      },
+      updatedAt: new Date().toISOString(),
+    },
+  }))
+
+  const changeAsset = (patch: CompanionAssetPatch, action: string) => {
+    const replacesCustom = companionAssets.some((field) =>
+      patch[field] !== undefined && patch[field] !== activeCharacter[field] && isCustomAsset(activeCharacter[field]),
+    )
+    if (replacesCustom) setAssetChange({ characterId: activeCharacter.id, patch, action })
+    else patchCharacter(patch)
+  }
 
   const applySoundPreset = (preset: SoundPreset) => {
     if (preset === 'custom') return
-    const patch: Partial<DeskCompanionCharacter> = preset === 'duck'
+    const patch: CompanionAssetPatch = preset === 'duck'
       ? { pressSound: defaultPressSound, pressSoundName: '小黄鸭·按下', releaseSound: defaultReleaseSound, releaseSoundName: '小黄鸭·松开' }
       : preset === 'effect1'
         ? { pressSound: effect1PressSound, pressSoundName: '原插件音效1·按下', releaseSound: effect1ReleaseSound, releaseSoundName: '原插件音效1·松开' }
         : preset === 'metal-pipe'
           ? { pressSound: metalPipeSound, pressSoundName: '钢管落地', releaseSound: '', releaseSoundName: '' }
           : { pressSound: '', pressSoundName: '', releaseSound: '', releaseSoundName: '' }
-    patchCharacter(patch)
+    changeAsset(patch, '应用音效预设')
   }
 
   const addCharacter = () => {
@@ -220,10 +244,10 @@ export function FunFeaturesDialog({ open, onOpenChange }: { open: boolean; onOpe
                 <div><strong>小人图片</strong><small>{DESK_COMPANION_PRESETS.some((preset) => preset.image === activeCharacter.image) ? '预设角色图片' : '自定义图片'}</small></div>
                 <input ref={characterInputRef} type="file" accept="image/png,image/webp,image/gif,image/jpeg" hidden onChange={(event) => { void uploadCharacter(event.target.files?.[0]); event.currentTarget.value = '' }} />
                 <Button type="button" variant="outline" size="sm" onClick={() => characterInputRef.current?.click()}><Upload />上传</Button>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label="恢复默认小人" title="恢复默认" onClick={() => patchCharacter({ image: defaultImage })}><RotateCcw /></Button>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label="恢复默认小人" title="恢复默认" onClick={() => changeAsset({ image: defaultImage }, '恢复默认图片')}><RotateCcw /></Button>
               </div>
-              <SoundAssetRow label="按下音效" name={activeCharacter.pressSoundName} source={activeCharacter.pressSound} inputRef={pressInputRef} onUpload={(file) => uploadSound('press', file)} onClear={() => patchCharacter({ pressSound: '', pressSoundName: '' })} onRestore={() => patchCharacter({ pressSound: defaultPressSound, pressSoundName: '默认按下音' })} />
-              <SoundAssetRow label="松开音效" name={activeCharacter.releaseSoundName} source={activeCharacter.releaseSound} inputRef={releaseInputRef} onUpload={(file) => uploadSound('release', file)} onClear={() => patchCharacter({ releaseSound: '', releaseSoundName: '' })} onRestore={() => patchCharacter({ releaseSound: defaultReleaseSound, releaseSoundName: '默认松开音' })} />
+              <SoundAssetRow label="按下音效" name={activeCharacter.pressSoundName} source={activeCharacter.pressSound} inputRef={pressInputRef} onUpload={(file) => uploadSound('press', file)} onClear={() => changeAsset({ pressSound: '', pressSoundName: '' }, '清空按下音效')} onRestore={() => changeAsset({ pressSound: defaultPressSound, pressSoundName: '默认按下音' }, '恢复默认按下音效')} />
+              <SoundAssetRow label="松开音效" name={activeCharacter.releaseSoundName} source={activeCharacter.releaseSound} inputRef={releaseInputRef} onUpload={(file) => uploadSound('release', file)} onClear={() => changeAsset({ releaseSound: '', releaseSoundName: '' }, '清空松开音效')} onRestore={() => changeAsset({ releaseSound: defaultReleaseSound, releaseSoundName: '默认松开音' }, '恢复默认松开音效')} />
             </div>
 
             {assetError && <p className="fun-feature-error">{assetError}</p>}
@@ -236,6 +260,11 @@ export function FunFeaturesDialog({ open, onOpenChange }: { open: boolean; onOpe
       </DialogContent>
     </Dialog>
     <ConfirmDialog open={deleteOpen} title={<><span>删除“</span><span className={customCharacterName ? 'user-content' : undefined}>{activeCharacter.name}</span><span>”？</span></>} description="该角色的图片、音效和对话将一起删除。" confirmLabel="删除角色" destructive icon={<Trash2 size={20} />} onConfirm={deleteCharacter} onOpenChange={setDeleteOpen} />
+    <ConfirmDialog open={open && Boolean(assetChange)} onOpenChange={(next) => { if (!next) setAssetChange(null) }}
+      title={`${assetChange?.action ?? ''}？`} description="此前设置的自定义素材将从角色中移除。如需恢复，可以重新上传原文件。"
+      confirmLabel={assetChange?.action} destructive onConfirm={() => {
+        if (assetChange) patchCharacter(assetChange.patch, assetChange.characterId)
+      }} />
   </>
 }
 

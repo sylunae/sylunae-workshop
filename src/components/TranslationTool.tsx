@@ -6,6 +6,7 @@ import { isAndroid, isElectron } from '../platform/environment'
 import { translationClient } from '../platform/translation'
 import { countCharacters, googleLanguageCode, googleTranslateWebUrl, normalizeTranslationCredentials, translationBatchSize, translationLimit, type TranslationSegment } from '../shared/translation'
 import { newId, nowIso } from '../utils'
+import { ConfirmDialog } from './ConfirmDialog'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
@@ -90,6 +91,7 @@ function TranslationWeb({ draft, onDraftChange }: { draft: string; onDraftChange
 
 function TranslationApi({ source, setSource }: { source: string; setSource: (value: string) => void }) {
   const client = translationClient()
+  const persistentKey = isAndroid || isElectron()
   const { snapshot, update } = useAppStore()
   const [savedPair, setPair] = usePersistentState('translation.languages', { from: 'auto', to: 'zh-CN' })
   const pair = { from: googleLanguageCode(savedPair.from), to: googleLanguageCode(savedPair.to) }
@@ -99,6 +101,7 @@ function TranslationApi({ source, setSource }: { source: string; setSource: (val
   const [configured, setConfigured] = useState<boolean>()
   const [key, setKey] = useState('')
   const [settings, setSettings] = useState(false)
+  const [confirmClearKey, setConfirmClearKey] = useState(false)
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -165,6 +168,7 @@ function TranslationApi({ source, setSource }: { source: string; setSource: (val
       setError('')
       setFeedback(clear ? '已清除 Google Cloud 配置。' : '已保存 Google Cloud 配置。')
     } catch (failure) {
+      if (clear && persistentKey) throw new Error(errorMessage(failure))
       setSettingsError(errorMessage(failure))
     } finally {
       settingsInFlight.current = false
@@ -341,7 +345,7 @@ function TranslationApi({ source, setSource }: { source: string; setSource: (val
             <DialogTitle>Google Cloud Translation 设置</DialogTitle>
             <DialogDescription>
               在自己的 Google Cloud 项目中启用结算和 Cloud Translation API，然后创建 API Key。翻译用量计入该密钥所属项目。
-              {isAndroid || isElectron() ? '密钥加密保存在当前设备。' : '网页端密钥仅保存在当前页面内存，刷新后需重新输入。'}
+              {persistentKey ? '密钥加密保存在当前设备。' : '网页端密钥仅保存在当前页面内存，刷新后需重新输入。'}
             </DialogDescription>
           </DialogHeader>
           <form className="translation-settings" onSubmit={(event) => { event.preventDefault(); void saveSettings() }}>
@@ -351,12 +355,18 @@ function TranslationApi({ source, setSource }: { source: string; setSource: (val
             </label>
             {settingsError && <p role="alert" className="text-destructive">{settingsError}</p>}
             <DialogFooter>
-              <Button type="button" variant="outline" disabled={saving} onClick={() => void saveSettings(true)}>清除密钥</Button>
+              <Button type="button" variant="outline" disabled={saving || !configured} onClick={() => {
+                if (persistentKey) setConfirmClearKey(true)
+                else void saveSettings(true)
+              }}>清除密钥</Button>
               <Button type="submit" disabled={saving || !key.trim()}>保存</Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog open={confirmClearKey && settings} onOpenChange={setConfirmClearKey}
+        title="清除 Google Cloud 密钥？" description="此设备上保存的密钥将被清除。下次使用 API 翻译时需要重新输入密钥。"
+        confirmLabel="清除密钥" destructive onConfirm={() => saveSettings(true)} />
     </div>
   )
 }

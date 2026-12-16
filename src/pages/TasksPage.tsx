@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import confetti, { type Options as ConfettiOptions } from 'canvas-confetti'
-import { CalendarClock, CalendarDays, CakeSlice, Check, ChevronDown, Circle, Clock3, Flag, FolderOpen, Heart, History, Image as ImageIcon, ListTodo, Pause, Pencil, Pin, Plane, Play, Plus, Repeat2, RotateCcw, Settings2, SlidersHorizontal, Sparkles, Star, Target, TimerReset, Trash2, TrendingUp } from 'lucide-react'
+import { CalendarClock, CalendarDays, CakeSlice, Check, ChevronDown, Circle, Clock3, Flag, FolderOpen, Heart, History, Image as ImageIcon, ListTodo, Pause, Pencil, Pin, Plane, Play, Plus, Repeat2, RotateCcw, Settings2, SlidersHorizontal, Sparkles, Star, Target, TimerReset, Trash2, TrendingUp, X } from 'lucide-react'
 import { useAppStore } from '../app/AppStore'
 import type { CountdownAccent, CountdownCategory, CountdownEvent, CountdownMode, CountdownRepeat, PomodoroMode, QuickTodo, RecurringTodo, RecurringTodoFrequency, TodoPriority } from '../shared/types'
 import { newId, nowIso } from '../utils'
@@ -55,13 +55,15 @@ export function TasksPage({ initialView = 'goals', startPomodoro = false, view, 
 }
 
 function TodoPanel() {
-  const { snapshot, update } = useAppStore()
+  const { snapshot, snapshotEpoch, update } = useAppStore()
   const todos = snapshot?.todos ?? []
   const routines = snapshot?.recurringTodos ?? []
   const completionRecords = snapshot?.todoCompletionRecords ?? []
   const [draft, setDraft] = useState('')
   const [routineDialogOpen, setRoutineDialogOpen] = useState(false)
   const [editingRoutine, setEditingRoutine] = useState<RecurringTodo | null>(null)
+  const [routineDeleteOpen, setRoutineDeleteOpen] = useState(false)
+  const [removedTodo, setRemovedTodo] = useState<{ todo: QuickTodo; epoch: number } | null>(null)
   const [showAllRoutines, setShowAllRoutines] = useState(false)
   const [routineSaveNotice, setRoutineSaveNotice] = useState('')
   // Keep the pre-edit priority for sorting until this panel is left and remounted.
@@ -93,7 +95,18 @@ function TodoPanel() {
     setDraft('')
   }
   const patch = (id: string, value: Partial<QuickTodo>) => update((state) => ({ ...state, todos: state.todos.map((todo) => todo.id === id ? { ...todo, ...value, updatedAt: nowIso() } : todo) }))
-  const remove = (id: string) => update((state) => ({ ...state, todos: state.todos.filter((todo) => todo.id !== id) }))
+  const undoable = removedTodo && removedTodo.epoch === snapshotEpoch && !todos.some((todo) => todo.id === removedTodo.todo.id) ? removedTodo.todo : null
+  const remove = (todo: QuickTodo) => {
+    update((state) => ({ ...state, todos: state.todos.filter((item) => item.id !== todo.id) }))
+    setRemovedTodo({ todo, epoch: snapshotEpoch })
+  }
+  const undoRemove = () => {
+    if (!undoable) return
+    update((state) => state.todos.some((todo) => todo.id === undoable.id)
+      ? state
+      : { ...state, todos: [undoable, ...state.todos] })
+    setRemovedTodo(null)
+  }
   const toggle = (todo: QuickTodo, target: HTMLButtonElement) => {
     if (todo.completed) { patch(todo.id, { completed: false, completedAt: null }); return }
     const rect = target.getBoundingClientRect()
@@ -148,10 +161,24 @@ function TodoPanel() {
       <div className="todo-copy"><TodoTitleInput todo={todo} onSave={(title) => patch(todo.id, { title })} /><div className="todo-meta-line"><span className="todo-time-line"><Clock3 size={11} />{todo.completed && todo.completedAt ? `完成于 ${formatTodoTimestamp(todo.completedAt)} · 用时 ${formatTodoDuration(Math.max(0, (new Date(todo.completedAt).getTime() - new Date(todo.createdAt).getTime()) / 3600000))}` : `创建于 ${formatTodoTimestamp(todo.createdAt)} · 已存留 ${formatTodoDuration(Math.max(0, (Date.now() - new Date(todo.createdAt).getTime()) / 3600000))}`}</span></div></div>
       {!todo.completed && <TodoProgressButton todo={todo} onToggle={() => patch(todo.id, { inProgress: !todo.inProgress })} />}
       <TodoPriorityButton priority={todo.priority} title={todo.title} onChange={(priority) => { preserveSortPriority(`todo:${todo.id}`, todo.priority); patch(todo.id, { priority }) }} />
-      <button className="icon-button danger todo-remove" onClick={() => remove(todo.id)} aria-label="删除待办"><Trash2 size={16} /></button>
+      <button className="icon-button danger todo-remove" onClick={() => remove(todo)} aria-label="删除待办"><Trash2 size={16} /></button>
     </div>) : <div className="compact-empty"><ListTodo size={28} /><strong>这里很清爽</strong><span>输入一件小事，按下 Enter 就记好了。</span></div>}</div>
+    {undoable && <div className="todo-delete-feedback">
+      <span role="status">待办已删除</span>
+      <Button variant="ghost" onClick={undoRemove}>撤销</Button>
+      <button className="icon-button" aria-label="关闭删除提示" onClick={() => setRemovedTodo(null)}><X size={16} /></button>
+    </div>}
     <section className="todo-review" aria-label="待办复盘"><div className="todo-review-heading"><div><Sparkles size={17} /><div><strong>清单复盘</strong><small>了解自己的节奏</small></div></div></div><div className="todo-review-grid"><TodoInsight icon={<Check />} value={String(completedToday)} label="今天完成" /><TodoInsight icon={<TrendingUp />} value={String(completedRecently.length + completedRoutineRecently.length)} label="近 7 天完成" /><TodoInsight icon={<History />} value={timedCompleted.length ? formatTodoDuration(averageHours) : '—'} label="平均完成用时" /><TodoInsight icon={<Clock3 />} value={oldest ? (oldestDays ? `${oldestDays} 天` : '今天') : '—'} label="最长等待" /></div><p>{insight}</p></section>
-    <RoutineDialog open={routineDialogOpen} routine={editingRoutine} onOpenChange={(open) => { setRoutineDialogOpen(open); if (!open) setEditingRoutine(null) }} onSave={saveRoutine} onDelete={editingRoutine ? () => { deleteRoutine(editingRoutine); setRoutineDialogOpen(false); setEditingRoutine(null) } : undefined} />
+    <RoutineDialog open={routineDialogOpen} routine={editingRoutine} onOpenChange={(open) => { setRoutineDialogOpen(open); if (!open) setEditingRoutine(null) }} onSave={saveRoutine} onDelete={editingRoutine ? () => setRoutineDeleteOpen(true) : undefined} />
+    <ConfirmDialog open={routineDeleteOpen && Boolean(editingRoutine)} onOpenChange={setRoutineDeleteOpen}
+      title="删除例行待办？"
+      description={<>“<span className="user-content">{editingRoutine?.title}</span>”及其全部完成记录将被永久删除。</>}
+      confirmLabel="删除例行待办" destructive icon={<Trash2 />} onConfirm={() => {
+        if (!editingRoutine) return
+        deleteRoutine(editingRoutine)
+        setRoutineDialogOpen(false)
+        setEditingRoutine(null)
+      }} />
   </div>
 }
 

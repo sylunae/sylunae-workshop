@@ -11,7 +11,7 @@ import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import { TableKit } from '@tiptap/extension-table'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
-import { ArchiveRestore, Bold, CheckSquare, ChevronsUpDown, Code2, Columns3, Download, ExternalLink, Folder, FolderPlus, Heading2, ImagePlus, Italic, Link2, List, ListOrdered, MoreHorizontal, NotebookPen, Pin, PinOff, Plus, Quote, RefreshCw, Rows3, Search, Strikethrough, Table2, Trash2, Undo2, Upload, X } from 'lucide-react'
+import { ArchiveRestore, Bold, CheckSquare, ChevronsUpDown, Code2, Columns3, Download, ExternalLink, Folder, FolderPlus, Heading2, ImagePlus, Italic, Link2, List, ListOrdered, MoreHorizontal, NotebookPen, Pin, PinOff, Plus, Quote, RefreshCw, Rows3, Search, Sigma, Strikethrough, Table2, Trash2, Undo2, Upload, X } from 'lucide-react'
 import { NodeSelection } from '@tiptap/pm/state'
 import { useAppStore } from '../app/AppStore'
 import type { Note, NoteFolder } from '../shared/types'
@@ -24,9 +24,11 @@ import { PromptDialog } from '../components/PromptDialog'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import { Textarea } from '../components/ui/textarea'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '../components/ui/sheet'
 import { MarkdownPaste } from '../editor/markdownPaste'
+import { BlockMath, InlineMath } from '../editor/noteMath'
 import { createNoteContentSaver } from '../editor/noteContentSaver'
 import { applyNotePatch } from '../editor/notePatch'
 import { applyNoteLink, noteLinkAtSelection, removeNoteLink } from '../editor/noteLink'
@@ -283,6 +285,7 @@ function NoteEditor({ note, folders, inTrash, focusTitle, onTitleFocused, onSave
   const [promptKind, setPromptKind] = useState<'link' | 'image-link' | null>(null)
   const [imageSourceOpen, setImageSourceOpen] = useState(false)
   const [captionPosition, setCaptionPosition] = useState<number | null>(null)
+  const [formula, setFormula] = useState<{ position?: number; type: 'inlineMath' | 'blockMath'; latex: string } | null>(null)
   const [pendingImport, setPendingImport] = useState<string | null>(null)
   const [titleDraft, setTitleDraft] = useState(note.title)
   const titleInput = useRef<HTMLInputElement>(null)
@@ -321,22 +324,43 @@ function NoteEditor({ note, folders, inTrash, focusTitle, onTitleFocused, onSave
     // Creating the editor during render can leave a destroyed instance behind
     // when React abandons or replays the initial render (for example on reload).
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ link: false }), Link.configure({ openOnClick: false, autolink: true }), NoteImage.configure({ allowBase64: true }), Placeholder.configure({ placeholder: '从这里开始书写…' }), TaskList, TaskItem.configure({ nested: true }), TableKit.configure({ table: { resizable: true } }), Details.configure({ persist: true, HTMLAttributes: { class: 'note-details' }, renderToggleButton: ({ element, isOpen, node }) => { const label = node.textContent || '折叠内容'; element.setAttribute('aria-label', isOpen ? `收起：${label}` : `展开：${label}`); element.setAttribute('title', isOpen ? '收起内容' : '展开内容') } }), NoteDetailsSummary, DetailsContent, LinkBookmark, Markdown, MarkdownPaste],
+    extensions: [StarterKit.configure({ link: false }), Link.configure({ openOnClick: false, autolink: true }), NoteImage.configure({ allowBase64: true }), Placeholder.configure({ placeholder: '从这里开始书写…' }), TaskList, TaskItem.configure({ nested: true }), TableKit.configure({ table: { resizable: true } }), Details.configure({ persist: true, HTMLAttributes: { class: 'note-details' }, renderToggleButton: ({ element, isOpen, node }) => { const label = node.textContent || '折叠内容'; element.setAttribute('aria-label', isOpen ? `收起：${label}` : `展开：${label}`); element.setAttribute('title', isOpen ? '收起内容' : '展开内容') } }), NoteDetailsSummary, DetailsContent, LinkBookmark, InlineMath, BlockMath, Markdown, MarkdownPaste],
     content: note.content,
     editable: !inTrash,
     editorProps: {
       attributes: { class: 'tiptap-editor' },
       handleClickOn: (view, _pos, node, nodePos, _event, direct) => {
-        if (!direct || node.type.name !== 'image' || inTrash) return false
-        view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, nodePos)))
-        setCaptionPosition(nodePos)
-        return true
+        if (!direct || inTrash) return false
+        const type = node.type.name
+        if (type === 'inlineMath' || type === 'blockMath') {
+          view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, nodePos)))
+          setFormula({ position: nodePos, type, latex: node.attrs.latex })
+          return true
+        }
+        if (type === 'image') {
+          view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, nodePos)))
+          setCaptionPosition(nodePos)
+          return true
+        }
+        return false
       },
       handleKeyDown: (view, event) => {
-        if (event.key !== 'Enter' || inTrash || !isImageNodeSelection(view.state.selection)) return false
-        event.preventDefault()
-        setCaptionPosition(view.state.selection.from)
-        return true
+        if (event.key !== 'Enter' || inTrash) return false
+        const { selection } = view.state
+        if (selection instanceof NodeSelection) {
+          const type = selection.node.type.name
+          if (type === 'inlineMath' || type === 'blockMath') {
+            event.preventDefault()
+            setFormula({ position: selection.from, type, latex: selection.node.attrs.latex })
+            return true
+          }
+        }
+        if (isImageNodeSelection(selection)) {
+          event.preventDefault()
+          setCaptionPosition(selection.from)
+          return true
+        }
+        return false
       },
       handleDrop: (view, event) => {
         if (inTrash) return false
@@ -394,6 +418,7 @@ function NoteEditor({ note, folders, inTrash, focusTitle, onTitleFocused, onSave
       taskList: editor.isActive('taskList'),
       blockquote: editor.isActive('blockquote'),
       codeBlock: editor.isActive('codeBlock'),
+      code: editor.isActive('code'),
       details: editor.isActive('details'),
       table: editor.isActive('table'),
       link: noteLinkAtSelection(editor),
@@ -408,6 +433,32 @@ function NoteEditor({ note, folders, inTrash, focusTitle, onTitleFocused, onSave
     onTitleFocused()
   }, [toolbarReady, focusTitle, onTitleFocused])
   if (!editor || editor.isDestroyed || !toolbar) return null
+  const openFormula = () => {
+    const { selection } = editor.state
+    if (selection instanceof NodeSelection) {
+      const type = selection.node.type.name
+      if (type === 'inlineMath' || type === 'blockMath') {
+        setFormula({ position: selection.from, type, latex: selection.node.attrs.latex })
+        return
+      }
+    }
+    setFormula({ type: 'inlineMath', latex: '' })
+  }
+  const formulaLatex = formula?.latex.trim() ?? ''
+  const formulaNeedsBlock = formula?.type === 'inlineMath' && formulaLatex.includes('\n')
+  const saveFormula = () => {
+    if (!formula || !formulaLatex || formulaNeedsBlock) return
+    const { position, type } = formula
+    const saved = position === undefined
+      ? editor.commands.insertContent({ type, attrs: { latex: formulaLatex } })
+      : editor.commands.command(({ tr }) => {
+        const node = tr.doc.nodeAt(position)
+        if (node?.type.name !== type) return false
+        tr.setNodeMarkup(position, undefined, { latex: formulaLatex })
+        return true
+      })
+    if (saved) setFormula(null)
+  }
   const setLink = (url: string) => applyNoteLink(editor, url)
   const openLink = (url: string) => {
     if (!/^https?:\/\//i.test(url)) return
@@ -517,6 +568,7 @@ function NoteEditor({ note, folders, inTrash, focusTitle, onTitleFocused, onSave
       {action('待办列表', <CheckSquare size={16} />, () => editor.chain().focus().toggleTaskList().run(), toolbar.taskList)}
       {action('引用', <Quote size={16} />, () => editor.chain().focus().toggleBlockquote().run(), toolbar.blockquote)}
       {action('代码块', <Code2 size={16} />, () => editor.chain().focus().toggleCodeBlock().run(), toolbar.codeBlock)}
+      {action('插入或编辑公式', <Sigma size={17} />, openFormula, undefined, toolbar.codeBlock || toolbar.code)}
       {toolbar.link ? <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild><button className="active" aria-label="链接操作" title="链接操作"><Link2 size={16} /></button></DropdownMenuTrigger>
         <DropdownMenuContent>
@@ -540,6 +592,28 @@ function NoteEditor({ note, folders, inTrash, focusTitle, onTitleFocused, onSave
       {action('撤销编辑', <Undo2 size={16} />, () => editor.chain().focus().undo().run(), undefined, !toolbar.canUndo)}
     </div>}
     <EditorContent className="note-editor-content" editor={editor} />
+    <Dialog open={formula !== null} onOpenChange={(open) => { if (!open) setFormula(null) }}>
+      {formula && <DialogContent size="md" onCloseAutoFocus={(event) => {
+        event.preventDefault()
+        if (!editor.isDestroyed) editor.commands.focus()
+      }}>
+        <DialogHeader>
+          <DialogTitle>{formula.position === undefined ? '插入公式' : '编辑公式'}</DialogTitle>
+          <DialogDescription>输入 LaTeX 公式源码，例如 <code>{String.raw`\frac{a}{b}`}</code>。</DialogDescription>
+        </DialogHeader>
+        {formula.position === undefined && <Select value={formula.type} onValueChange={(type: 'inlineMath' | 'blockMath') => setFormula({ ...formula, type })}>
+          <SelectTrigger aria-label="公式排版"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="inlineMath">行内公式</SelectItem><SelectItem value="blockMath">独立公式</SelectItem></SelectContent>
+        </Select>}
+        <Textarea autoFocus aria-label="LaTeX 公式源码" aria-invalid={formulaNeedsBlock || undefined} className="note-math-source" rows={4} spellCheck={false}
+          value={formula.latex} onChange={(event) => setFormula({ ...formula, latex: event.target.value })} />
+        {formulaNeedsBlock && <p className="prompt-error">多行 LaTeX 请输入独立公式。</p>}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setFormula(null)}>取消</Button>
+          <Button disabled={!formulaLatex || formulaNeedsBlock} onClick={saveFormula}>{formula.position === undefined ? '插入' : '保存'}</Button>
+        </DialogFooter>
+      </DialogContent>}
+    </Dialog>
     {operationError && <div className="notice" role="alert">{operationError}</div>}
     <div className="editor-status">{inTrash ? `删除于 ${formatDate(note.deletedAt || '', true)}` : `自动保存 · ${formatDate(note.updatedAt, true)}`}</div>
     <input ref={markdownInput} hidden type="file" accept="text/markdown,.md,.markdown,text/plain,.txt" onChange={(event) => { const file = event.target.files?.[0]; if (file) void file.text().then(setPendingImport); event.currentTarget.value = '' }} />

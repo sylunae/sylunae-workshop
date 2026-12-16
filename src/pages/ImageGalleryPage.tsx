@@ -64,6 +64,7 @@ export function ImageGalleryPage() {
   const [selected, setSelected] = useState<ImageAsset | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [removeSelectedOpen, setRemoveSelectedOpen] = useState(false)
+  const [removeMembership, setRemoveMembership] = useState<{ collection: ImageCollection; ids: Set<string> } | null>(null)
   const [folderImportOpen, setFolderImportOpen] = useState(false)
   const [createCollectionOpen, setCreateCollectionOpen] = useState(false)
   const [renameCollection, setRenameCollection] = useState<ImageCollection | null>(null)
@@ -312,11 +313,26 @@ export function ImageGalleryPage() {
     saveLibrary({ ...library, assets: library.assets.map((asset) => selectedIds.has(asset.id) && !asset.collectionIds.includes(collectionId) ? { ...asset, collectionIds: [...asset.collectionIds, collectionId], updatedAt: now } : asset) })
   }
 
-  const removeSelectedFromCollection = () => {
-    if (selectedCollection === 'all') return
+  const removeFromCollection = ({ collection, ids }: NonNullable<typeof removeMembership>) => {
     const now = new Date().toISOString()
-    saveLibrary({ ...library, assets: library.assets.map((asset) => selectedIds.has(asset.id) ? { ...asset, collectionIds: asset.collectionIds.filter((id) => id !== selectedCollection), updatedAt: now } : asset) })
+    update((state) => ({
+      ...state,
+      imageLibrary: {
+        ...state.imageLibrary,
+        assets: state.imageLibrary.assets.map((asset) => ids.has(asset.id) && asset.collectionIds.includes(collection.id)
+          ? { ...asset, collectionIds: asset.collectionIds.filter((id) => id !== collection.id), updatedAt: now }
+          : asset),
+      },
+    }))
     setSelectedIds(new Set())
+  }
+
+  const removeSelectedFromCollection = () => {
+    const collection = library.collections.find((item) => item.id === selectedCollection)
+    if (!collection) return
+    const ids = new Set(library.assets.filter((asset) => selectedIds.has(asset.id) && asset.collectionIds.includes(collection.id)).map((asset) => asset.id))
+    if (ids.size > 1) setRemoveMembership({ collection, ids })
+    else if (ids.size === 1) removeFromCollection({ collection, ids })
   }
 
   const openAsset = (asset: ImageAsset) => {
@@ -520,6 +536,12 @@ export function ImageGalleryPage() {
     <PromptDialog open={Boolean(renameCollection)} onOpenChange={(open) => { if (!open) setRenameCollection(null) }} title="重命名收藏夹" description="本地图片和文件夹名称不会改变。" initialValue={renameCollection?.name} placeholder="收藏夹名称" confirmLabel="保存" onSubmit={rename} />
     <ConfirmDialog open={Boolean(removeCollection)} onOpenChange={(open) => { if (!open) setRemoveCollection(null) }} title="删除收藏夹？" description="只会删除这个分类，收藏夹中的图片仍会保留在全部图片中。" confirmLabel="删除收藏夹" destructive icon={<Images size={19} />} onConfirm={() => { if (!removeCollection) return; saveLibrary({ ...library, collections: library.collections.filter((collection) => collection.id !== removeCollection.id), roots: library.roots.map((root) => root.collectionId === removeCollection.id ? { ...root, collectionId: null } : root), assets: library.assets.map((asset) => ({ ...asset, collectionIds: asset.collectionIds.filter((id) => id !== removeCollection.id) })) }); if (selectedCollection === removeCollection.id) setSelectedCollection('all'); setRemoveCollection(null) }} />
     <ConfirmDialog open={Boolean(removeRoot)} onOpenChange={(open) => { if (!open) { setRemoveRoot(null); setRemoveRootAssets(false) } }} title="移除文件夹来源？" description={<div className="image-remove-source-options"><p>丝月工坊将停止跟踪和刷新“<span className="private-source-name">{removeRoot?.name}</span>”，不会删除本地文件夹或其中的图片。</p><label><Checkbox checked={removeRootAssets} onCheckedChange={(checked) => setRemoveRootAssets(checked === true)} /><span><strong>同时移除该来源的图片索引</strong><small>仅从丝月工坊中移除；本地图片仍会保留。</small></span></label></div>} confirmLabel="移除来源" destructive icon={<FolderInput size={19} />} onConfirm={() => { if (!removeRoot) return; saveLibrary({ ...library, roots: library.roots.filter((root) => root.id !== removeRoot.id), assets: removeRootAssets ? library.assets.filter((asset) => asset.rootId !== removeRoot.id) : library.assets.map((asset) => asset.rootId === removeRoot.id ? { ...asset, rootId: null } : asset) }); setRemoveRoot(null); setRemoveRootAssets(false) }} />
+    <ConfirmDialog open={Boolean(removeMembership)} onOpenChange={(open) => { if (!open) setRemoveMembership(null) }}
+      title={`从收藏夹移出 ${removeMembership?.ids.size ?? 0} 张图片？`}
+      description={<>所选图片将移出“<span className="private-collection-name">{removeMembership?.collection.name}</span>”，并保留在「全部图片」中。</>}
+      confirmLabel="移出收藏夹" destructive icon={<Images size={19} />} onConfirm={() => {
+        if (removeMembership) removeFromCollection(removeMembership)
+      }} />
     <ConfirmDialog open={Boolean(removeAsset)} onOpenChange={(open) => { if (!open) setRemoveAsset(null) }} title="移除图片索引？" description="图片原文件会保留在本地。若它来自已保留的文件夹导入来源，刷新来源时可能再次被索引。" confirmLabel="移除索引" destructive icon={<ImageIcon size={19} />} onConfirm={() => { if (!removeAsset) return; saveLibrary({ ...library, assets: library.assets.filter((asset) => asset.id !== removeAsset.id) }); setSelected(null); setRemoveAsset(null) }} />
     <ConfirmDialog open={removeSelectedOpen} onOpenChange={setRemoveSelectedOpen} title={`移除选中的 ${selectedIds.size} 张图片索引？`} description="图片原文件会保留在本地。若图片来自已保留的文件夹导入来源，刷新来源时可能再次被索引。" confirmLabel="批量移除索引" destructive icon={<Images size={19} />} onConfirm={() => { saveLibrary({ ...library, assets: library.assets.filter((asset) => !selectedIds.has(asset.id)) }); setSelectedIds(new Set()); setRemoveSelectedOpen(false) }} />
   </div>

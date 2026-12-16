@@ -12,6 +12,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { describe, expect, it } from 'vitest'
 import { handleMarkdownPaste, looksLikeMarkdown, MarkdownPaste, normalizeOrderedListMarkers } from '../editor/markdownPaste'
 import { LinkBookmark } from '../editor/linkBookmark'
+import { BlockMath, InlineMath } from '../editor/noteMath'
 import { applyNotePatch } from '../editor/notePatch'
 import { applyNoteLink } from '../editor/noteLink'
 import { markdownExport, markdownFileName, splitMarkdownNote } from '../editor/noteMarkdown'
@@ -26,6 +27,75 @@ function pasteEvent(text: string) {
   })
   return event
 }
+
+describe('note formulas', () => {
+  function mathEditor(content = '') {
+    return new Editor({
+      element: document.createElement('div'),
+      extensions: [StarterKit, TableKit, InlineMath, BlockMath, Markdown, MarkdownPaste],
+      content,
+      contentType: 'markdown',
+    })
+  }
+
+  it('types inline and standalone formulas in the editor and leaves code and prices as text', () => {
+    const editor = mathEditor('已知 $x^2')
+    const typeDollar = () => {
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+      const { from, to } = editor.state.selection
+      return editor.view.someProp('handleTextInput', (handler) => handler(editor.view, from, to, '$', () => editor.state.tr.insertText('$')))
+    }
+    expect(typeDollar()).toBe(true)
+    expect(editor.getJSON().content?.[0].content?.[1]).toMatchObject({ type: 'inlineMath', attrs: { latex: 'x^2' } })
+
+    editor.commands.setContent('<p>$$x^2$</p>')
+    expect(typeDollar()).toBe(true)
+    expect(editor.getJSON().content?.[0]).toMatchObject({ type: 'blockMath', attrs: { latex: 'x^2' } })
+
+    editor.commands.setContent('<p><code>$x</code></p>')
+    expect(typeDollar()).toBeUndefined()
+    editor.commands.setContent('价格 $5 或 $10', { contentType: 'markdown' })
+    expect(editor.getText()).toBe('价格 $5 或 $10')
+    expect(editor.getJSON().content?.[0].content).toEqual([{ type: 'text', text: '价格 $5 或 $10' }])
+    editor.destroy()
+  })
+
+  it('round-trips pasted multiline LaTeX, Markdown, and stored note JSON', () => {
+    const editor = mathEditor()
+    const matrix = String.raw`\begin{pmatrix} a & b \\ c & d \end{pmatrix}`
+    const source = [
+      String.raw`已知 \(\frac{1}{2}\) 且 $x_i^2 \le 3$。`,
+      '',
+      '\\[',
+      matrix,
+      '\\]',
+      '',
+      '普通价格 $5 或 $10，源码 `$x$`。',
+      '',
+      '```tex',
+      '$$x$$',
+      '```',
+    ].join('\n')
+    expect(handleMarkdownPaste(editor, pasteEvent(source))).toBe(true)
+    const doc = editor.getJSON()
+    expect(doc.content?.[0].content?.filter((node) => node.type === 'inlineMath')).toHaveLength(2)
+    expect(doc.content?.[1]).toMatchObject({ type: 'blockMath', attrs: { latex: matrix } })
+    expect(doc.content?.[3]).toMatchObject({ type: 'codeBlock', content: [{ type: 'text', text: '$$x$$' }] })
+    expect(editor.view.dom.querySelectorAll('.katex-mathml')).toHaveLength(3)
+
+    const markdown = editor.getMarkdown()
+    expect(markdown).toContain('$$\n' + matrix + '\n$$')
+    editor.commands.setContent(markdown, { contentType: 'markdown' })
+    expect(editor.getJSON()).toEqual(doc)
+
+    editor.commands.setContent(JSON.parse(JSON.stringify(doc)))
+    expect(editor.getJSON()).toEqual(doc)
+    const html = editor.getHTML()
+    editor.commands.setContent(html)
+    expect(editor.getJSON()).toEqual(doc)
+    editor.destroy()
+  })
+})
 
 describe('note editor markdown paste', () => {
   it('turns a directly pasted URL into a link bookmark', () => {

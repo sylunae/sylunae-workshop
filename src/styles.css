@@ -1878,7 +1878,7 @@ input[type='range'] { height: 3px; accent-color: var(--brand); }
 .notes-search .search-box.small { flex: 1; width: auto; margin: 0; }
 .notes-search > button { flex: 0 0 auto; }
 .notes-list-empty { padding: 12px 16px; color: var(--muted-text); font-size: 14px; }
-.notes-trash-feedback { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 4px 16px; background: var(--surface-2); color: var(--text); font-size: 14px; }
+.notes-trash-feedback, .todo-delete-feedback { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 4px 16px; background: var(--surface-2); color: var(--text); font-size: 14px; }
 .note-list { overflow-y: auto; }
 .note-list > button { position: relative; width: 100%; min-height: 94px; padding: 16px 18px; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; }
 .note-list > button:hover, .note-list > button.active { background: var(--accent-soft); }
@@ -1933,6 +1933,13 @@ input[type='range'] { height: 3px; accent-color: var(--brand); }
 .tiptap-editor ul[data-type='taskList'] li { display: flex; gap: 8px; }
 .tiptap-editor ul[data-type='taskList'] li > div { flex: 1; }
 .tiptap-editor p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--faint); }
+.tiptap-editor [data-note-math] { color: var(--text); }
+.tiptap-editor [data-note-math='block'] { max-width: 100%; margin: 1em 0; padding: .35em .15em; overflow-x: auto; }
+.tiptap-editor [data-note-math='block'] > .katex-display { width: max-content; min-width: 100%; margin: 0; }
+.tiptap-editor[contenteditable='true'] [data-note-math] { cursor: pointer; }
+.tiptap-editor [data-note-math].ProseMirror-selectednode { border-radius: 3px; outline: 2px solid var(--brand); }
+.tiptap-editor .katex-error { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-math-source { min-height: 6rem; max-height: 45dvh; resize: vertical; font-family: ui-monospace, monospace; font-size: 1rem; }
 .tiptap-editor [data-type='details'] { position: relative; margin: 1.1em 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface-2) 62%, transparent); }
 .tiptap-editor [data-type='details'] > button { position: absolute; z-index: 1; top: 0; left: 0; width: 40px; height: 42px; padding: 0; border: 0; background: transparent; color: var(--text); cursor: pointer; }
 .tiptap-editor [data-type='details'] > button::before { position: absolute; left: 15px; top: 50%; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; content: ''; color: var(--muted-text); transform: translateY(-68%) rotate(45deg); transition: transform .16s ease; }

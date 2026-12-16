@@ -1,12 +1,13 @@
 import { Extension, type Editor } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
 import { bookmarkAttributes, enrichBookmark, isStandaloneHttpUrl } from './linkBookmark'
+import { looksLikeNoteMath } from './noteMath'
 
 export function looksLikeMarkdown(value: string) {
   const blockSyntax = /(^|\n)\s{0,3}(#{1,6}\s+|```|~~~|>\s+|[-*+]\s+|\d+[.)]\s+|- \[[ xX]\]\s+|(?:[-*_]\s*){3,}$)/m
   const setextHeadingOrTable = /(^|\n).+\n\s*(?:={3,}|-{3,})\s*$|(^|\n)\s*\|?.+\|.+\n\s*\|?\s*:?-{3,}/m
   const inlineSyntax = /(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|(^|\W)\*[^*\n]+\*(?=\W|$)|(^|\W)_[^_\n]+_(?=\W|$)|!?\[[^\]]+\]\([^\s)]+\))/m
-  return blockSyntax.test(value) || setextHeadingOrTable.test(value) || inlineSyntax.test(value)
+  return blockSyntax.test(value) || setextHeadingOrTable.test(value) || inlineSyntax.test(value) || looksLikeNoteMath(value)
 }
 
 /** Keeps a pasted numbered-list run sequential even when the source repeats markers. */
@@ -67,7 +68,10 @@ function handleListContinuationPaste(editor: Editor | null, event: ClipboardEven
 }
 
 export function handleMarkdownPaste(editor: Editor | null, event: ClipboardEvent, pasteAsPlainText = false) {
-  if (pasteAsPlainText) return false
+  if (pasteAsPlainText || editor?.isActive('codeBlock') || editor?.isActive('code')) return false
+
+  const html = event.clipboardData?.getData('text/html')
+  if (html?.includes('data-pm-slice=') && html.includes('data-note-math=')) return false
 
   const plainText = event.clipboardData?.getData('text/plain')?.trim()
   if (editor && plainText && isStandaloneHttpUrl(plainText)) {

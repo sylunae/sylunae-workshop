@@ -26,6 +26,7 @@ import { WorkspaceLink } from "../components/WorkspaceLink";
 import type { ClipboardSnippet, LauncherLink } from "../shared/types";
 import { newId, nowIso } from "../utils";
 import { Button } from "../components/ui/button";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import {
   Dialog,
   DialogContent,
@@ -204,6 +205,7 @@ function ClipboardTool() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = usePersistentState<ClipboardSort>("clipboard.shortcutSort", "recent");
   const [copied, setCopied] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ClipboardSnippet | null>(null);
   const visible = useMemo(() => {
     const search = query.toLowerCase();
     return items.filter((item) =>
@@ -283,20 +285,26 @@ function ClipboardTool() {
             copied={copied === item.id}
             onCopy={copy}
             onSave={updateSnippet}
-            onDelete={() =>
-              update((state) => ({
-                ...state,
-                clipboardSnippets: state.clipboardSnippets.filter(
-                  (value) => value.id !== item.id,
-                ),
-              }))
-            }
+            onDelete={() => setDeleteTarget(item)}
           />
         ))}
       </div>
       {!visible.length && query && (
         <ToolEmpty icon={<Clipboard />} text="没有匹配的剪贴内容" hint="" />
       )}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title="删除剪贴内容？"
+        description={<>“<span className="user-content">{deleteTarget?.title || "未命名剪贴内容"}</span>”的标题和正文将被永久删除。</>}
+        confirmLabel="删除"
+        destructive
+        icon={<Trash2 />}
+        onConfirm={() => update((state) => ({
+          ...state,
+          clipboardSnippets: state.clipboardSnippets.filter((item) => item.id !== deleteTarget?.id),
+        }))}
+      />
     </div>
   );
 }
@@ -417,6 +425,7 @@ function LauncherTool() {
   const links = snapshot?.launcherLinks ?? [];
   const [creating, setCreating] = useState(false);
   const [editingLink, setEditingLink] = useState<LauncherLink | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<LauncherLink | null>(null);
   const [view, setView] = usePersistentState<"active" | "archived">("navigation.launcherView", "active");
   const activeLinks = links.filter((link) => !link.archived);
   const archivedLinks = links.filter((link) => link.archived);
@@ -522,12 +531,7 @@ function LauncherTool() {
                   className="launcher-delete"
                   onClick={(event) => {
                     event.stopPropagation();
-                    update((state) => ({
-                      ...state,
-                      launcherLinks: state.launcherLinks.filter(
-                        (item) => item.id !== link.id,
-                      ),
-                    }));
+                    setDeleteTarget(link);
                   }}
                 >
                   <Trash2 size={14} />
@@ -539,6 +543,19 @@ function LauncherTool() {
         })}
       </div>
       {!visibleLinks.length && <ToolEmpty icon={view === "active" ? <Link2 /> : <Archive />} text={view === "active" ? "添加一个常用链接，下一次打开会更快" : "归档链接会安静地保留在这里"} />}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title="移除链接？"
+        description={<>“<span className="user-content">{deleteTarget?.title}</span>”将从链接启动器中永久移除。</>}
+        confirmLabel="移除链接"
+        destructive
+        icon={<Trash2 />}
+        onConfirm={() => update((state) => ({
+          ...state,
+          launcherLinks: state.launcherLinks.filter((item) => item.id !== deleteTarget?.id),
+        }))}
+      />
       {creating && (
         <LinkDialog onClose={() => setCreating(false)} onSave={save} />
       )}
