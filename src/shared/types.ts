@@ -646,7 +646,7 @@ export interface SylunaeAPI {
     getNoteAsset: (id: string) => Promise<{ bytes: Uint8Array; mime: string } | null>
     load: () => Promise<AppSnapshot>
     save: (patch: AppSnapshotPatch) => Promise<void>
-    replace: (snapshot: AppSnapshot, whiteNoise?: import('./driveBackup').DriveWhiteNoise) => Promise<void>
+    replace: (snapshot: AppSnapshot, whiteNoise?: import('./driveBackup').DriveWhiteNoise, mediaOnly?: boolean) => Promise<void>
   }
   music: {
     pick: () => Promise<MusicTrack[]>

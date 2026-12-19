@@ -49,6 +49,13 @@ public class DriveBackupStorageTest {
             assertEquals("official", restored.getJSONObject(0).getString("id"));
             assertEquals("cloud", restored.getJSONObject(1).getString("id"));
 
+            String media = UUID.randomUUID().toString();
+            stage(database, media, "records", "settings", "{\"theme\":\"light\"}");
+            stage(database, media, "records", "drive:whiteNoise", "[{\"id\":\"downloaded\",\"origin\":\"custom\"}]");
+            stage(database, media, "notes", "new-note", "{\"id\":\"new-note\",\"ready\":true}");
+            ChunkedRecords.commit(database, media, true, null, true, true);
+            assertTrue(((JSONObject) ChunkedRecords.get(database, "notes", "new-note")).getBoolean("ready"));
+
             String invalid = UUID.randomUUID().toString();
             stage(database, invalid, "records", "settings", "{\"theme\":\"system\"}");
             stage(database, invalid, "records", "drive:whiteNoise", "{}");

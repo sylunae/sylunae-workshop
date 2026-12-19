@@ -195,14 +195,14 @@ export const repository = {
     }
     savedNotes = nextNotes
   },
-  async replace(snapshot: AppSnapshot, whiteNoise?: import('../shared/driveBackup').DriveWhiteNoise): Promise<AppSnapshot> {
+  async replace(snapshot: AppSnapshot, whiteNoise?: import('../shared/driveBackup').DriveWhiteNoise, mediaOnly = false): Promise<AppSnapshot> {
     let safe = normalize(snapshot)
     if (window.sylunae?.platform === 'android') safe = await resolveAndroidFiles(safe, window.sylunae.music.checkPaths)
     safe.notes = await externalizeNoteImages(safe.notes)
     safe.collectionExtras = await mapStickerImages(safe.collectionExtras, createImageExternalizer())
     if (window.sylunae) {
       if (whiteNoise === undefined) await window.sylunae.storage.replace(safe)
-      else await window.sylunae.storage.replace(safe, whiteNoise)
+      else await window.sylunae.storage.replace(safe, whiteNoise, mediaOnly)
     }
     else {
       await ensureSectionStorage()

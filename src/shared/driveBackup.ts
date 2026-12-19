@@ -44,27 +44,28 @@ export const driveManifestSchema = z.object({
 })
 
 export type DriveManifest = z.infer<typeof driveManifestSchema>
-export type DriveBackupInfo = Pick<DriveManifest, 'createdAt' | 'device' | 'counts' | 'ancestors' | 'writeId'> & { id: string; bytes: number }
+export type DriveBackupInfo = Pick<DriveManifest, 'createdAt' | 'device' | 'counts'> & { id: string; bytes: number; legacy?: boolean }
 export type DriveAccount = { id: string; label: string; availableBytes?: number }
 export type DriveProgress = { message: string; completed: number; total: number }
-export type DriveUploadResult = { id: string; createdAt: string; uploaded: number; reused: number }
-export type DriveRestorePlan = DriveBackupInfo & { downloadFiles: number; reuseFiles: number; downloadBytes: number }
+export type DriveUploadResult = { id: string; createdAt: string; cleanupFailed?: boolean }
+export type DriveRestorePlan = DriveBackupInfo
+export const mediaGroups = { all: '全部资源', notes: '笔记附件', images: '精选图片', music: '音乐与封面', stickers: '表情包', noise: '自定义白噪音', other: '壁纸、铃声等' }
+export type MediaGroup = keyof typeof mediaGroups
+export type DriveData = { snapshot: AppSnapshot; whiteNoise: DriveWhiteNoise }
+export type MediaResult = DriveData & { transferred: number; reused: number; missing: string[] }
 export type DriveRestoredObject = { file: string; reused: boolean }
-export const drivePublishGuard = z.object({ accountId: z.string().min(1), head: z.string().regex(driveFileId).nullable(), writeId: z.uuid().optional() })
+export const drivePublishGuard = z.object({ accountId: z.string().min(1), head: z.string().regex(driveFileId).nullable() })
 export type DrivePublishGuard = z.infer<typeof drivePublishGuard>
-export const driveHeadChanged = '云端版本在同步期间发生变化。'
-export const driveAncestors = (head: DriveBackupInfo | null) => head ? [head.id, ...(head.ancestors ?? [])].slice(0, ancestorWindow) : []
+export const driveHeadChanged = '云端存档已变化，请重新核对后操作。'
 export type DriveUploadPlan = DriveManifest['counts'] & {
   token: string
   account: DriveAccount
   uploadBytes: number
-  uploadFiles: number
-  reuseFiles: number
   missing: string[]
 }
 
 export type DriveMediaKind = 'path' | 'inline' | 'note'
-export type DriveMediaTransform = (source: string, kind: DriveMediaKind, label: string) => Promise<string>
+export type DriveMediaTransform = (source: string, kind: DriveMediaKind, label: string, group?: MediaGroup) => Promise<string>
 
 export const customWhiteNoiseSchema = z.array(z.object({
   id: z.string().min(1),
@@ -83,61 +84,39 @@ type DriveConnection = {
   disconnect: () => Promise<void>
 }
 export type DriveBackupAPI = DriveConnection & {
-  notebook?: import('./driveNotebook').DriveNotebookAPI
   account: () => Promise<DriveAccount>
   prepare: (snapshot: AppSnapshot, whiteNoise?: DriveWhiteNoise) => Promise<DriveUploadPlan>
-  upload: (token: string, onProgress: (progress: DriveProgress) => void, guard?: DrivePublishGuard) => Promise<DriveUploadResult>
+  upload: (token: string, onProgress: (progress: DriveProgress) => void, guard: DrivePublishGuard) => Promise<DriveUploadResult>
   latest: () => Promise<DriveBackupInfo | null>
-  revision: (id: string) => Promise<DriveBackupInfo>
-  previewRestore: () => Promise<DriveRestorePlan | null>
-  download: (id: string, onProgress: (progress: DriveProgress) => void) => Promise<{ snapshot: AppSnapshot; whiteNoise: DriveWhiteNoise; downloaded: number; reused: number }>
+  download: (id: string, onProgress: (progress: DriveProgress) => void, local: DriveData) => Promise<DriveData>
+  media: (action: 'upload' | 'download', group: MediaGroup, local: DriveData, onProgress: (progress: DriveProgress) => void) => Promise<MediaResult>
   hasRollback: () => Promise<boolean>
   rollback: () => Promise<void>
 }
 
-export async function followsDriveRevision(head: DriveBackupInfo | null, base: string, revision: DriveBackupAPI['revision']) {
-  const seen = new Set<string>()
-  let candidate = head
-  while (candidate && !seen.has(candidate.id)) {
-    const { id, ancestors } = candidate
-    if (id === base || ancestors?.includes(base)) return true
-    if (ancestors?.length !== ancestorWindow) return false
-    seen.add(id)
-    candidate = await revision(ancestors[ancestorWindow - 1])
-  }
-  return false
-}
-
 export const driveExtensions: Record<string, string> = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
-  '.gif': 'image/gif', '.bmp': 'image/bmp', '.avif': 'image/avif', '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon', '.gif': 'image/gif', '.bmp': 'image/bmp', '.avif': 'image/avif', '.svg': 'image/svg+xml',
   '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.wav': 'audio/wav',
   '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac',
 }
-export const driveExtensionForMime = (mime: string) => Object.keys(driveExtensions).find((extension) => driveExtensions[extension] === mime) ?? '.bin'
-
-export function driveObjects(manifest: DriveManifest) {
-  return new Map([...Object.values(manifest.sections), ...manifest.media].map((object) => [object.sha256, object]))
-}
-
-export function describeDriveBackup(id: string, manifest: DriveManifest): DriveBackupInfo {
-  const { createdAt, device, counts, ancestors, writeId } = manifest
-  return { id, createdAt, device, counts, ancestors, writeId, bytes: [...driveObjects(manifest).values()].reduce((total, item) => total + item.size, 0) }
-}
+export const driveExtensionForMime = (mime: string) => Object.keys(driveExtensions).find(extension => driveExtensions[extension] === mime.toLowerCase()) ??
+  ({ 'image/jpg': '.jpg', 'image/vnd.microsoft.icon': '.ico', 'audio/x-wav': '.wav', 'audio/mp3': '.mp3' } as Record<string, string>)[mime.toLowerCase()] ?? '.bin'
 
 /** Media fields are explicit so note text and arbitrary user metadata stay untouched. */
 export async function mapDriveSnapshotMedia(snapshot: AppSnapshot, map: DriveMediaTransform): Promise<AppSnapshot> {
-  const inline = (source: string, label: string) => source ? map(source, 'inline', label) : Promise.resolve(source)
-  const path = (source: string, label: string) => source ? map(source, 'path', label) : Promise.resolve(source)
+  const inline = (source: string, label: string, group: MediaGroup = 'other') => source ? map(source, 'inline', label, group) : Promise.resolve(source)
+  const path = (source: string, label: string, group: MediaGroup = 'other') => source ? map(source, 'path', label, group) : Promise.resolve(source)
   const mapItems = async <T, R>(items: T[], transform: (item: T) => Promise<R>) => {
     const result: R[] = []
     for (const item of items) result.push(await transform(item))
     return result
   }
   const noteNode = async (node: AppSnapshot['notes'][number]['content'], label: string): Promise<typeof node> => {
-    const image = node.type === 'image' ? node.attrs?.src : undefined
+    const isIcon = node.type === 'linkBookmark'
+    const image = isIcon ? node.attrs?.iconUrl : node.type === 'image' ? node.attrs?.src : undefined
     const attrs = typeof image === 'string' && image
-      ? { ...node.attrs, src: await map(image, 'note', label) }
+      ? { ...node.attrs, [isIcon ? 'iconUrl' : 'src']: await map(image, isIcon ? 'inline' : 'note', label, 'notes') }
       : node.attrs
     return { ...node, attrs, content: node.content && await mapItems(node.content, (child) => noteNode(child, label)) }
   }
@@ -162,23 +141,26 @@ export async function mapDriveSnapshotMedia(snapshot: AppSnapshot, map: DriveMed
         })),
       },
     },
+    bangumi: snapshot.bangumi && { ...snapshot.bangumi, items: await mapItems(snapshot.bangumi.items, async (item) => ({
+      ...item, cover: await inline(item.cover, item.name),
+    })) },
     tracks: await mapItems(snapshot.tracks, async (track) => ({
-      ...track, path: await path(track.path, track.title), cover: await inline(track.cover, `${track.title}封面`),
+      ...track, path: await path(track.path, track.title, 'music'), cover: await inline(track.cover, `${track.title}封面`, 'music'),
     })),
-    albums: await mapItems(snapshot.albums, async (album) => ({ ...album, cover: await inline(album.cover, `${album.title}封面`) })),
+    albums: await mapItems(snapshot.albums, async (album) => ({ ...album, cover: await inline(album.cover, `${album.title}封面`, 'music') })),
     notes: await mapItems(snapshot.notes, async (note) => ({ ...note, content: await noteNode(note.content, note.title || '笔记附件') })),
     collectionExtras: {
       ...snapshot.collectionExtras,
       stickerPacks: await mapItems(snapshot.collectionExtras.stickerPacks, async (pack) => ({
         ...pack,
         stickers: await mapItems(pack.stickers, async (sticker) => ({
-          ...sticker, src: await map(sticker.src, 'note', sticker.name || sticker.fileName),
+          ...sticker, src: await map(sticker.src, 'note', sticker.name || sticker.fileName, 'stickers'),
         })),
       })),
     },
     imageLibrary: {
       ...snapshot.imageLibrary,
-      assets: await mapItems(snapshot.imageLibrary.assets, async (asset) => ({ ...asset, path: await path(asset.path, asset.name) })),
+      assets: await mapItems(snapshot.imageLibrary.assets, async (asset) => ({ ...asset, path: await path(asset.path, asset.name, 'images') })),
     },
     countdowns: await mapItems(snapshot.countdowns, async (item) => ({ ...item, coverImagePath: await path(item.coverImagePath, `${item.title}背景`) })),
     launcherLinks: await mapItems(snapshot.launcherLinks, async (item) => ({

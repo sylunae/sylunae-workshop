@@ -183,7 +183,7 @@ export function FunFeaturesDialog({ open, onOpenChange }: { open: boolean; onOpe
 
         <section className="fun-feature-card">
           <div className="fun-feature-hero">
-            <span className="fun-feature-preview"><img className={customCharacterImage ? 'private-media' : undefined} src={activeCharacter.image} alt={`${activeCharacter.name}预览`} /></span>
+            <span className="fun-feature-preview"><img className={customCharacterImage ? 'private-media' : undefined} src={activeCharacter.image.startsWith('sylunae-drive:') ? (activePreset ?? DESK_COMPANION_PRESETS[0]).image : activeCharacter.image} alt={`${activeCharacter.name}预览`} /></span>
             <div>
               <span className="fun-feature-kicker"><Sparkles size={13} /> 桌面小伙伴</span>
               <h3 className={customCharacterName ? 'user-content' : undefined}>{activeCharacter.name}</h3>
@@ -241,7 +241,7 @@ export function FunFeaturesDialog({ open, onOpenChange }: { open: boolean; onOpe
             <div className="fun-feature-assets">
               <div className="fun-feature-asset-row">
                 <span className="fun-feature-asset-icon"><ImagePlus size={16} /></span>
-                <div><strong>小人图片</strong><small>{DESK_COMPANION_PRESETS.some((preset) => preset.image === activeCharacter.image) ? '预设角色图片' : '自定义图片'}</small></div>
+                <div><strong>小人图片</strong><small>{activeCharacter.image.startsWith('sylunae-drive:') ? '自定义图片未下载' : DESK_COMPANION_PRESETS.some((preset) => preset.image === activeCharacter.image) ? '预设角色图片' : '自定义图片'}</small></div>
                 <input ref={characterInputRef} type="file" accept="image/png,image/webp,image/gif,image/jpeg" hidden onChange={(event) => { void uploadCharacter(event.target.files?.[0]); event.currentTarget.value = '' }} />
                 <Button type="button" variant="outline" size="sm" onClick={() => characterInputRef.current?.click()}><Upload />上传</Button>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label="恢复默认小人" title="恢复默认" onClick={() => changeAsset({ image: defaultImage }, '恢复默认图片')}><RotateCcw /></Button>

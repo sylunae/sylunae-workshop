@@ -5,11 +5,8 @@ import { copyFile, mkdir, readFile, rename, stat, unlink } from 'node:fs/promise
 import { hostname } from 'node:os'
 import { extname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { splitSnapshot } from '../../src/data/snapshotSections'
-import { describeDriveBackup, driveAncestors, driveBackupFormat, driveExtensionForMime, driveExtensions, driveHeadChanged, driveManifestSchema, driveObjects, driveObjectSchema, drivePublishGuard, mapDriveSnapshotMedia, type DriveAccount, type DriveManifest, type DriveObject, type DriveProgress, type DriveUploadPlan, type DriveWhiteNoise } from '../../src/shared/driveBackup'
-import { restoreDriveSnapshot } from '../../src/data/driveRestore'
-import { notebookId, notebookManifest, notebookRole } from '../../src/shared/driveNotebook'
-import { readLegacyNotebook } from '../../src/data/readLegacyNotebook'
+import { driveExtensions, drivePublishGuard, type DriveAccount, type DriveData, type DriveObject, type DriveProgress, type DriveWhiteNoise, type MediaGroup } from '../../src/shared/driveBackup'
+import { manualDrive } from '../../src/data/driveRestore'
 import { getNoteAsset, hasDriveRollback, loadSnapshot, putNoteAsset, rollbackDriveSnapshot } from './database'
 import { listResources } from './resourceManager'
 import { GoogleDriveAuth } from './googleDriveAuth'
@@ -17,11 +14,6 @@ import { bufferHash, GoogleDriveFiles, type UploadSource } from './googleDriveFi
 
 type ObjectSource = { sha256: string; size: number; mime: string; source: UploadSource }
 const mediaHashes = new Map<string, { signature: string; object: ObjectSource }>()
-type Prepared = {
-  summary: DriveUploadPlan
-  sections: Array<{ key: string; object: ObjectSource }>
-  media: Map<string, ObjectSource>
-}
 
 export function driveMediaPath(name: string): string | undefined {
   if (/^[a-f0-9]{64}(?:\.[a-z0-9]{1,10})?$/.test(name)) return join(app.getPath('userData'), 'drive-media', name)
@@ -35,80 +27,50 @@ async function fileObject(path: string): Promise<ObjectSource> {
   const signature = async () => {
     const details = await stat(path, { bigint: true })
     if (!details.isFile() || details.size === 0n) throw new Error('文件不可读取')
-    return { key: [details.ino, details.size, details.mtimeNs, details.ctimeNs].join(':'), size: Number(details.size) }
+    const content = [details.dev, details.ino, details.size, details.mtimeNs].join(':')
+    return { content, key: content + ':' + details.ctimeNs, size: Number(details.size) }
   }
   const before = await signature()
   const cached = mediaHashes.get(path)
   if (cached?.signature === before.key) return cached.object
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(path)) hash.update(chunk)
-  if (before.key !== (await signature()).key) throw new Error('文件正在修改')
-  const object = { source: path, mime: driveExtensions[extname(path).toLowerCase()] ?? 'application/octet-stream', sha256: hash.digest('hex'), size: before.size }
+
+  const digest = async () => {
+    const hash = createHash('sha256')
+    let bytes = 0
+    for await (const chunk of createReadStream(path)) {
+      bytes += chunk.length
+      hash.update(chunk)
+    }
+    if (bytes !== before.size) throw new Error('文件大小已变化，请重试')
+    return hash.digest('hex')
+  }
+  const sha256 = await digest()
+  let after = await signature()
+  if (after.content !== before.content) throw new Error('读取期间文件已变化，请重试')
+  // OneDrive can update only ctime when hydrating a placeholder on first read.
+  // Verify the bytes again before accepting or caching a metadata-only change.
+  if (after.key !== before.key) {
+    const verified = await digest()
+    after = await signature()
+    if (after.content !== before.content || verified !== sha256) throw new Error('读取期间文件已变化，请重试')
+  }
+  const object = { source: path, mime: driveExtensions[extname(path).toLowerCase()] ?? 'application/octet-stream', sha256, size: before.size }
   if (mediaHashes.size >= 4096) mediaHashes.delete(mediaHashes.keys().next().value!)
-  mediaHashes.set(path, { signature: before.key, object })
+  mediaHashes.set(path, { signature: after.key, object })
   return object
 }
 
-async function prepare(snapshot: ReturnType<typeof loadSnapshot>, account: DriveAccount, existing: Awaited<ReturnType<GoogleDriveFiles['objects']>>, whiteNoise?: DriveWhiteNoise): Promise<Prepared> {
-  const files = new Map<string, Promise<ObjectSource>>()
-  const media = new Map<string, ObjectSource>()
-  const missing = new Set<string>()
-  const portable = await mapDriveSnapshotMedia(snapshot, transform)
-  const items = whiteNoise ?? (await listResources()).items.filter(({ origin }) => origin === 'custom')
-  const customWhiteNoise = []
-  for (const item of items) if (item.localPath) {
-    const localPath = await transform(item.localPath, 'path', item.title)
-    customWhiteNoise.push({ id: item.id, title: item.title, localPath, duration: item.duration, size: item.size })
-  }
-  const sections = [...splitSnapshot(portable), { key: 'customWhiteNoise', value: customWhiteNoise }].map(({ key, value }) => ({
-    key, object: bufferObject(Buffer.from(JSON.stringify(value)), 'application/json'),
-  }))
-  const distinct = new Map([...sections.map(({ object }) => [object.sha256, object] as const), ...media])
-  const newObjects = [...distinct.values()].filter((item) => existing.get(item.sha256)?.size !== item.size)
-  return {
-    sections, media,
-    summary: {
-      token: randomUUID(), account,
-      notes: snapshot.notes.length, tracks: snapshot.tracks.length, images: snapshot.imageLibrary.assets.length,
-      uploadBytes: newObjects.reduce((total, item) => total + item.size, 0),
-      uploadFiles: newObjects.length, reuseFiles: distinct.size - newObjects.length,
-      missing: [...missing],
-    },
-  }
-
-  async function transform(source: string, kind: 'path' | 'inline' | 'note', label: string) {
-    try {
-      if (kind !== 'path' && /^\/(?:resources\/fun\/desk-companion|images)\/[\w.-]+$/.test(source)) return source.slice(1)
-      const embedded = /^data:((?:image|audio)\/[\w.+-]+);base64,(.+)$/is.exec(source)
-      const note = /^sylunae-note-asset:([a-f0-9]{64})$/.exec(source)
-      let path = source
-      if (source.startsWith('file://')) path = fileURLToPath(source)
-      const mediaUrl = /^sylunae-media:\/\/(?:image|audio)\/([A-Za-z0-9_-]+)$/.exec(source)
-      if (mediaUrl) path = Buffer.from(mediaUrl[1], 'base64url').toString()
-      if (source.startsWith('sylunae-media://drive/')) path = driveMediaPath(source.slice('sylunae-media://drive/'.length)) ?? source
-      const object = embedded
-        ? bufferObject(Buffer.from(embedded[2], 'base64'), embedded[1].toLowerCase())
-        : note ? storedNote(note[1]) : isAbsolute(path) ? await readPath(path) : undefined
-      if (!object) {
-        if (kind === 'path' || /^(?:blob|file|data|sylunae-[^:]+):/i.test(source)) throw new Error('无法读取本地媒体')
-        return source
-      }
-      if (kind === 'note' && !object.mime.startsWith('image/')) throw new Error('不支持的笔记图片')
-      media.set(object.sha256, object)
-      const ext = extname(path).toLowerCase()
-      const suffix = kind === 'note' ? '' : isAbsolute(path) && /^\.[a-z0-9]{1,10}$/.test(ext) ? ext : driveExtensionForMime(object.mime)
-      return 'sylunae-drive:' + kind + ':' + object.sha256 + suffix
-    } catch {
-      missing.add(label + (source.length < 400 && isAbsolute(source) ? ' · ' + source : ''))
-      return source
-    }
-  }
-
-  function readPath(path: string) {
-    let operation = files.get(path)
-    if (!operation) { operation = fileObject(path); files.set(path, operation) }
-    return operation
-  }
+async function inspect(source: string) {
+  const embedded = /^data:((?:image|audio)\/[\w.+-]+);base64,(.+)$/is.exec(source)
+  const note = /^sylunae-note-asset:([a-f0-9]{64})$/.exec(source)
+  let path = source
+  if (source.startsWith('file://')) path = fileURLToPath(source)
+  const mediaUrl = /^sylunae-media:\/\/(?:image|audio)\/([A-Za-z0-9_-]+)$/.exec(source)
+  if (mediaUrl) path = Buffer.from(mediaUrl[1], 'base64url').toString()
+  if (source.startsWith('sylunae-media://drive/')) path = driveMediaPath(source.slice('sylunae-media://drive/'.length)) ?? source
+  return embedded
+    ? bufferObject(Buffer.from(embedded[2], 'base64'), embedded[1].toLowerCase())
+    : note ? storedNote(note[1]) : isAbsolute(path) ? fileObject(path) : undefined
 }
 
 function storedNote(id: string) {
@@ -124,49 +86,44 @@ export function registerGoogleDriveBackup() {
   const drive = new GoogleDriveFiles((force) => auth.token(force))
   const cachedPath = (object: DriveObject) => join(app.getPath('userData'), 'drive-objects', object.sha256)
   const download = (object: DriveObject) => drive.download(object, cachedPath(object))
-  const readJson = async (path: string): Promise<unknown> => JSON.parse(await readFile(path, 'utf8'))
-  const readManifest = async (object: DriveObject) => driveManifestSchema.parse(await readJson((await download(object)).file))
-  let plan: Prepared | undefined
-  let busy = false
-  let connecting: { controller: AbortController; task: Promise<DriveAccount> } | undefined
-  const exclusive = <T>(action: () => Promise<T>) => async () => {
-    if (busy) throw new Error('Google Drive 正在处理另一项操作。')
-    busy = true
-    try { return await action() }
-    finally { busy = false }
-  }
-  ipcMain.handle('drive:status', () => auth.status())
-  const readNotebook = async (object: DriveObject) => ({
-    ...notebookManifest.parse(await readJson((await download(object)).file)), id: object.id,
+  const service = manualDrive({
+    device: hostname(),
+    account: () => drive.account(),
+    head: async () => {
+      const current = await drive.latest('save-v2')
+      const item = current ?? await drive.latest()
+      if (!item) return null
+      return { id: item.id, bytes: await readFile((await download(item)).file), legacy: !current }
+    },
+    save: async bytes => {
+      const body = Buffer.from(bytes)
+      return drive.upload('sylunae.json.gz', 'save-v2', body, body.length, bufferHash(body))
+    },
+    removeSave: id => drive.removeSave(id),
+    readLegacy: async object => JSON.parse(await readFile((await download(object)).file, 'utf8')),
+    objects: () => drive.objects(),
+    inspect,
+    upload: async ({ sha256, source, size }) => {
+      await drive.upload(sha256, 'object-v1', typeof source === 'string' ? source : Buffer.from(source), size, sha256)
+    },
+    materialize: async (object, kind, extension) => {
+      const { file } = await download(object)
+      if (kind === 'note') return 'sylunae-note-asset:' + putNoteAsset(await readFile(file), object.mime)
+      if (kind === 'inline' && object.mime === 'image/svg+xml') return 'data:image/svg+xml;base64,' + (await readFile(file)).toString('base64')
+      const name = object.sha256 + (extension || '.bin')
+      const target = driveMediaPath(name)!
+      await mkdir(join(app.getPath('userData'), 'drive-media'), { recursive: true })
+      const partial = target + '.' + randomUUID() + '.part'
+      try {
+        await copyFile(file, partial)
+        await rename(partial, target)
+      } finally { await unlink(partial).catch(() => undefined) }
+      return kind === 'path' ? target : 'sylunae-media://drive/' + name
+    },
   })
-  ipcMain.handle('drive:notebook-latest', exclusive(async () => {
-    const object = await drive.latest(notebookRole)
-    return object ? readNotebook(object) : null
-  }))
-  ipcMain.handle('drive:notebook-revision', (_event, id: unknown) => exclusive(async () => readNotebook(await drive.revision(notebookId.parse(id))))())
-  ipcMain.handle('drive:notebook-legacy', (_event, id?: string) => exclusive(async () => {
-    const object = id ? await drive.revision(notebookId.parse(id)) : await drive.latest()
-    if (!object) return null
-    const manifest = await readManifest(object)
-    return { id: object.id, assets: manifest.media, notebook: await readLegacyNotebook(manifest, async (entry) => readJson((await download(entry)).file)) }
-  })())
-  ipcMain.handle('drive:notebook-read', (_event, value: unknown) => exclusive(async () => {
-    const { file } = await download(driveObjectSchema.parse(value))
-    return new Uint8Array(await readFile(file))
-  })())
-  ipcMain.handle('drive:notebook-put', (_event, bytes: Uint8Array, mime: string) => exclusive(async () => {
-    const body = Buffer.from(bytes)
-    const sha256 = bufferHash(body)
-    const id = await drive.upload(sha256, 'object-v1', body, body.length, sha256)
-    return driveObjectSchema.parse({ id, sha256, mime, size: body.length })
-  })())
-  ipcMain.handle('drive:notebook-publish', (_event, value: unknown, expected: string | null) => exclusive(async () => {
-    const body = Buffer.from(JSON.stringify(notebookManifest.parse(value)))
-    const head = await drive.latest(notebookRole)
-    if ((head?.id ?? null) !== expected) throw new Error(driveHeadChanged)
-    const sha256 = bufferHash(body)
-    return drive.upload('sylunae-notebook-' + sha256 + '.json', notebookRole, body, body.length, sha256)
-  })())
+  let connecting: { controller: AbortController; task: Promise<DriveAccount> } | undefined
+  const exclusive = <T>(action: () => Promise<T>) => () => service.exclusive(action)
+  ipcMain.handle('drive:status', () => auth.status())
   if (!app.isPackaged) ipcMain.handle('drive:import-development-client', exclusive(() => auth.importDevelopmentClient()))
   ipcMain.handle('drive:account', exclusive(() => drive.account()))
   const cancelConnect = () => connecting?.controller.abort(new Error('已取消 Google Drive 授权。'))
@@ -180,7 +137,7 @@ export function registerGoogleDriveBackup() {
     }
     const controller = new AbortController()
     const task = exclusive(async () => {
-      plan = undefined
+      service.reset()
       await auth.connect(controller.signal)
       return drive.account(controller.signal)
     })()
@@ -189,99 +146,20 @@ export function registerGoogleDriveBackup() {
     try { return await task }
     finally { if (connecting === attempt) connecting = undefined }
   })
-  ipcMain.handle('drive:disconnect', exclusive(async () => { plan = undefined; await auth.disconnect() }))
+  ipcMain.handle('drive:disconnect', exclusive(async () => { service.reset(); await auth.disconnect() }))
   ipcMain.handle('drive:has-rollback', () => hasDriveRollback())
   ipcMain.handle('drive:rollback', exclusive(async () => rollbackDriveSnapshot()))
-  const latest = async () => {
-    const item = await drive.latest()
-    return item ? describeDriveBackup(item.id, await readManifest(item)) : null
+  const progress = (event: Electron.IpcMainInvokeEvent) => (value: DriveProgress) => {
+    if (!event.sender.isDestroyed()) event.sender.send('drive:progress', value)
   }
-  ipcMain.handle('drive:latest', exclusive(latest))
-  ipcMain.handle('drive:revision', (_event, id: string) => exclusive(async () => {
-    const item = await drive.revision(id)
-    return describeDriveBackup(item.id, await readManifest(item))
-  })())
-  ipcMain.handle('drive:preview-restore', exclusive(async () => {
-    const item = await drive.latest()
-    if (!item) return null
-    const manifest = await readManifest(item)
-    let downloadFiles = 0
-    let reuseFiles = 0
-    let downloadBytes = 0
-    for (const object of driveObjects(manifest).values()) {
-      const details = await stat(cachedPath(object)).catch(() => undefined)
-      if (details?.isFile() && details.size === object.size) reuseFiles++
-      else { downloadFiles++; downloadBytes += object.size }
-    }
-    return { ...describeDriveBackup(item.id, manifest), downloadFiles, reuseFiles, downloadBytes }
-  }))
-  ipcMain.handle('drive:download', (event, id: unknown) => exclusive(async () => {
-    const item = await drive.latest()
-    if (!item || item.id !== id) throw new Error('云端备份已更新，请重新打开恢复确认。')
-    const manifest = await readManifest(item)
-    return restoreDriveSnapshot(manifest, download, readJson, async (file, object, kind, extension) => {
-      if (kind === 'note') return 'sylunae-note-asset:' + putNoteAsset(await readFile(file), object.mime)
-      if (kind === 'inline' && object.mime === 'image/svg+xml') return 'data:image/svg+xml;base64,' + (await readFile(file)).toString('base64')
-      const name = object.sha256 + (extension || driveExtensionForMime(object.mime))
-      const target = driveMediaPath(name)!
-      await mkdir(join(app.getPath('userData'), 'drive-media'), { recursive: true })
-      const partial = target + '.' + randomUUID() + '.part'
-      try {
-        await copyFile(file, partial)
-        await rename(partial, target)
-      } finally { await unlink(partial).catch(() => undefined) }
-      return kind === 'path' ? target : 'sylunae-media://drive/' + name
-    }, (progress) => { if (!event.sender.isDestroyed()) event.sender.send('drive:progress', progress) })
-  })())
-  ipcMain.handle('drive:prepare', (_event, value?: ReturnType<typeof loadSnapshot>, whiteNoise?: DriveWhiteNoise) => exclusive(async () => {
-    plan = undefined
-    const snapshot = value ?? loadSnapshot()
-    const account = await drive.account()
-    plan = await prepare(snapshot, account, await drive.objects(), whiteNoise)
-    return plan.summary
-  })())
-  ipcMain.handle('drive:upload', (event, token: unknown, options: unknown) => exclusive(async () => {
-    const guard = drivePublishGuard.optional().parse(options)
-    const current = plan
-    if (!current || current.summary.token !== token) throw new Error('请重新检查本次备份。')
-    if (current.summary.missing.length) throw new Error('请先补齐缺失文件，再上传完整备份。')
-    const account = await drive.account()
-    if (account.id !== current.summary.account.id) throw new Error('Google Drive 账号已更换，请重新检查备份。')
-    if (guard && account.id !== guard.accountId) throw new Error('Google Drive 账号已更换，请重新检查备份。')
-    const existing = await drive.objects()
-    const total = current.sections.length + current.media.size
-    let completed = 0
-    let uploaded = 0
-    const progress = (message: string) => {
-      if (!event.sender.isDestroyed()) event.sender.send('drive:progress', { message, completed, total } satisfies DriveProgress)
-    }
-    const store = async ({ source, sha256, size, mime }: ObjectSource) => {
-      let entry = existing.get(sha256)
-      if (!entry || entry.size !== size) {
-        progress('正在上传备份文件')
-        const id = await drive.upload(sha256, 'object-v1', source, size, sha256)
-        entry = { id, size }
-        existing.set(sha256, entry)
-        uploaded++
-      }
-      completed++
-      return { id: entry.id, sha256, size, mime }
-    }
-    const sections: Record<string, Awaited<ReturnType<typeof store>>> = {}
-    for (const { key, object } of current.sections) sections[key] = await store(object)
-    const media = []
-    for (const item of current.media.values()) media.push(await store(item))
-    const head = guard ? await latest() : null
-    if (guard && (head?.id ?? null) !== guard.head) throw new Error(driveHeadChanged)
-    const { notes, tracks, images } = current.summary
-    const manifest: DriveManifest = driveManifestSchema.parse({
-      format: driveBackupFormat, version: 1, createdAt: new Date().toISOString(), device: hostname(),
-      sections, media, counts: { notes, tracks, images }, ...(guard && { ancestors: driveAncestors(head), writeId: guard.writeId }),
-    })
-    progress('正在发布可恢复备份')
-    const contents = Buffer.from(JSON.stringify(manifest))
-    const id = await drive.upload('sylunae-backup-' + manifest.createdAt + '.json', 'manifest-v1', contents, contents.length, bufferHash(contents))
-    plan = undefined
-    return { id, createdAt: manifest.createdAt, uploaded, reused: new Set([...Object.values(sections), ...media].map((item) => item.id)).size - uploaded }
-  })())
+  ipcMain.handle('drive:latest', service.latest)
+  ipcMain.handle('drive:prepare', async (_event, snapshot = loadSnapshot(), whiteNoise?: DriveWhiteNoise) => {
+    const items = whiteNoise ?? (await listResources()).items.filter(item => item.origin === 'custom' && item.localPath)
+      .map(({ id, title, localPath, duration, size }) => ({ id, title, localPath: localPath!, duration, size }))
+    return service.prepare(snapshot, items)
+  })
+  ipcMain.handle('drive:upload', (event, token, guard) => service.upload(token, progress(event), drivePublishGuard.parse(guard)))
+  ipcMain.handle('drive:download', (event, id, local: DriveData) => service.download(id, progress(event), local))
+  ipcMain.handle('drive:media', (event, action, options: { group: MediaGroup; local: DriveData }) =>
+    service.media(action, options.group, options.local, progress(event)))
 }

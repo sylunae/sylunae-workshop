@@ -378,7 +378,7 @@ function CountdownPanel() {
   }, [countdowns])
 
   const usedCoverPaths = useMemo(() => {
-    return [...new Set(countdowns.map((event) => event.coverImagePath).filter(Boolean))]
+    return [...new Set(countdowns.map((event) => event.coverImagePath).filter(path => path && !path.startsWith('sylunae-drive:')))]
   }, [countdowns])
   useEffect(() => {
     if (!window.sylunae || usedCoverPaths.length === 0) return
@@ -512,7 +512,7 @@ function CountdownEditor({ open, event, onClose, onSave }: { open: boolean; even
     setAdvancedOpen(false)
   }, [open, event])
   useEffect(() => {
-    if (!open || !coverImagePath || !window.sylunae) { setCoverPreviewUrl(''); return }
+    if (!open || !coverImagePath || coverImagePath.startsWith('sylunae-drive:') || !window.sylunae) { setCoverPreviewUrl(''); return }
     let active = true
     window.sylunae.images.getUrls([coverImagePath]).then((urls) => { if (active) setCoverPreviewUrl(urls[coverImagePath] ?? '') })
     return () => { active = false }
@@ -542,7 +542,7 @@ function CountdownEditor({ open, event, onClose, onSave }: { open: boolean; even
       <label className="countdown-yearly"><span><strong>包含起始日</strong><small>从“第 1 天”开始计算</small></span><Switch checked={includeStartDay} disabled={precise || mode === 'countdown'} onCheckedChange={setIncludeStartDay} /></label>
       <label className="countdown-yearly"><span><strong>置顶</strong><small>在对应分组中优先显示</small></span><Switch checked={pinned} onCheckedChange={setPinned} /></label>
       <label>备注<Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="补充一些说明……" rows={2} maxLength={200} /></label>
-      <div className="countdown-cover-field"><span>背景图片</span><div className="countdown-cover-picker">{coverPreviewUrl ? <img src={coverPreviewUrl} alt="倒数日背景预览" /> : <span className="countdown-cover-placeholder"><ImageIcon size={19} /></span>}<div><strong className="private-image-value">{coverImagePath ? localFileName(coverImagePath) : '未选择图片'}</strong><small>{coverImagePath ? '已保存本地文件索引' : '从电脑中选择一张图片'}</small></div><Button type="button" variant="outline" onClick={() => void chooseCoverImage()}><FolderOpen size={15} />{coverImagePath ? '更换' : '选择'}</Button>{coverImagePath && <Button type="button" variant="ghost" size="icon" onClick={() => setCoverImagePath('')} aria-label="移除背景图片"><Trash2 size={15} /></Button>}</div></div>
+      <div className="countdown-cover-field"><span>背景图片</span><div className="countdown-cover-picker">{coverPreviewUrl ? <img src={coverPreviewUrl} alt="倒数日背景预览" /> : <span className="countdown-cover-placeholder"><ImageIcon size={19} /></span>}<div><strong className="private-image-value">{coverImagePath.startsWith('sylunae-drive:') ? '背景图片未下载' : coverImagePath ? localFileName(coverImagePath) : '未选择图片'}</strong><small>{coverImagePath ? '已保存本地文件索引' : '从电脑中选择一张图片'}</small></div><Button type="button" variant="outline" onClick={() => void chooseCoverImage()}><FolderOpen size={15} />{coverImagePath ? '更换' : '选择'}</Button>{coverImagePath && <Button type="button" variant="ghost" size="icon" onClick={() => setCoverImagePath('')} aria-label="移除背景图片"><Trash2 size={15} /></Button>}</div></div>
     </div></CollapsibleContent></Collapsible>
     {error && <p className="countdown-form-error">{error}</p>}
   </div><DialogFooter><Button variant="outline" onClick={onClose}>取消</Button><Button onClick={submit}>{event ? '保存' : '添加'}</Button></DialogFooter></DialogContent></Dialog>

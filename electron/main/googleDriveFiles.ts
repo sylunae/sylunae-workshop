@@ -75,7 +75,7 @@ export class GoogleDriveFiles {
     return results
   }
 
-  async latest(role: 'manifest-v1' | 'notebook-v1' = 'manifest-v1'): Promise<DriveObject | null> {
+  async latest(role: 'manifest-v1' | 'save-v2' = 'manifest-v1'): Promise<DriveObject | null> {
     const query = new URLSearchParams({
       spaces: 'appDataFolder', pageSize: '1', orderBy: 'createdTime desc',
       q: "trashed = false and appProperties has { key='sylunae' and value='" + role + "' }",
@@ -91,10 +91,10 @@ export class GoogleDriveFiles {
     } while (true)
   }
 
-  async revision(id: string): Promise<DriveObject> {
-    if (!driveFileId.test(id)) throw new Error('云端文件 ID 无效。')
-    const response = await this.request(filesApi + '/' + id + '?fields=' + objectFields)
-    return manifestObject(fileSchema.parse(await readGoogleJson(response)))
+  async removeSave(id: string) {
+    if (!driveFileId.test(id)) throw new Error('存档 ID 无效。')
+    const response = await this.request(filesApi + '/' + id, { method: 'DELETE' })
+    if (!response.ok && response.status !== 404) throw new Error('旧存档清理失败。')
   }
 
   async download(object: DriveObject, destination: string): Promise<DriveRestoredObject> {
@@ -128,7 +128,7 @@ export class GoogleDriveFiles {
     } finally { await unlink(partial).catch(() => undefined) }
   }
 
-  async upload(name: string, role: 'object-v1' | 'manifest-v1' | 'notebook-v1', source: UploadSource, size: number, sha256: string) {
+  async upload(name: string, role: 'object-v1' | 'manifest-v1' | 'save-v2', source: UploadSource, size: number, sha256: string) {
     const metadata = { name, parents: ['appDataFolder'], appProperties: { sylunae: role } }
     const fields = '&fields=' + objectFields
     let file: unknown

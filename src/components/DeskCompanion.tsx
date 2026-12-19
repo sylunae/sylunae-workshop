@@ -56,7 +56,7 @@ function initialPosition(size: number): Position {
 }
 
 async function decodeSound(context: AudioContext, source: string): Promise<AudioBuffer | null> {
-  if (!source) return null
+  if (!source || source.startsWith('sylunae-drive:')) return null
   const response = await fetch(source)
   if (!response.ok) throw new Error(`Unable to load sound: ${response.status}`)
   return context.decodeAudioData(await response.arrayBuffer())
@@ -289,7 +289,7 @@ export function DeskCompanion({ settings }: { settings: DeskCompanionSettings })
       onPointerUp={finishDrag}
       onPointerCancel={finishDrag}
     >
-      <img className={hasCustomImage ? 'private-media' : undefined} src={character.image} alt="" draggable={false} />
+      <img className={hasCustomImage ? 'private-media' : undefined} src={character.image.startsWith('sylunae-drive:') ? (preset ?? DESK_COMPANION_PRESETS[0]).image : character.image} alt="" draggable={false} />
     </button>
     {line && <button
       type="button"

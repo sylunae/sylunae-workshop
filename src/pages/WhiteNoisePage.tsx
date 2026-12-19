@@ -121,6 +121,7 @@ export function WhiteNoisePage({ onNowPlayingChange }: { onNowPlayingChange: (it
   }
 
   const playItem = async (item: ResourceItem) => {
+    if (item.localPath?.startsWith('sylunae-drive:')) return setError('音频未下载，请在数据与备份中下载自定义白噪音。')
     audioRef.current?.pause()
     setError('')
     setSelectedId(item.id)
@@ -219,7 +220,7 @@ export function WhiteNoisePage({ onNowPlayingChange }: { onNowPlayingChange: (it
       const downloading = busyId === item.id
       return <button type="button" key={item.id} className={`white-noise-card ${item.origin === 'custom' ? 'private-media-background' : ''} ${active ? 'active' : ''}`} onClick={() => active && playing ? (isAndroid ? void playerCommand('pause').catch(() => setError('无法暂停')) : audioRef.current?.pause()) : void playItem(item)} disabled={Boolean(busyId) && !downloading} aria-pressed={active}>
         <div className="white-noise-card-art">{item.coverPath ? <img className={item.origin === 'custom' ? 'private-media' : undefined} src={item.coverPath} alt="" /> : <Icon size={31} strokeWidth={1.35} />}<span className="white-noise-card-action">{downloading ? <LoaderCircle className="spin" size={15} /> : active && playing ? <Pause size={15} fill="currentColor" /> : canPlay(item) ? <Play size={15} fill="currentColor" /> : <Download size={14} />}</span></div>
-        <div className="white-noise-card-copy"><strong className={item.origin === 'custom' ? 'user-content' : undefined}>{item.title}</strong><small className={item.origin === 'custom' ? 'user-content' : undefined}>{item.description}</small><div>{item.tags.map((tag) => <span className={item.origin === 'custom' ? 'user-content' : undefined} key={tag}>{tag}</span>)}<span className="white-noise-card-state">{item.origin === 'custom' ? '本地添加' : !window.sylunae && canPlay(item) ? '流式' : item.state === 'builtin' ? '内置' : item.state === 'installed' ? '已下载' : downloading ? `${progress[item.id]?.percent ?? 0}%` : '需下载'}</span></div></div>
+        <div className="white-noise-card-copy"><strong className={item.origin === 'custom' ? 'user-content' : undefined}>{item.title}</strong><small className={item.origin === 'custom' ? 'user-content' : undefined}>{item.description}</small><div>{item.tags.map((tag) => <span className={item.origin === 'custom' ? 'user-content' : undefined} key={tag}>{tag}</span>)}<span className="white-noise-card-state">{item.localPath?.startsWith('sylunae-drive:') ? '未下载' : item.origin === 'custom' ? '本地添加' : !window.sylunae && canPlay(item) ? '流式' : item.state === 'builtin' ? '内置' : item.state === 'installed' ? '已下载' : downloading ? `${progress[item.id]?.percent ?? 0}%` : '需下载'}</span></div></div>
         {downloading && <i className="white-noise-card-download" style={{ width: `${progress[item.id]?.percent ?? 0}%` }} />}
       </button>
     })}</div>

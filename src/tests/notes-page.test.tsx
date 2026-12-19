@@ -21,7 +21,7 @@ const TestStore = createContext<ReturnType<typeof useTestStore> | null>(null)
 function useTestStore() {
   const [value, setValue] = useState(snapshot)
   snapshot = value
-  return { snapshot: value, update: setValue, driveSync: {}, snapshotEpoch: 0, noteRevisions: new Map() }
+  return { snapshot: value, update: setValue, snapshotEpoch: 0 }
 }
 function mount() {
   function Harness() {
@@ -209,4 +209,20 @@ it('keeps the compact browser open while creating, renaming, and deleting a fold
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(within(browser).getByRole('combobox', { name: '筛选笔记文件夹' }).textContent).toContain('无文件夹')
   expect(within(browser).getByRole('button', { name: /^Original/ })).toBeTruthy()
+})
+
+it('keeps pending images between text and caption while editing a downloaded note', async () => {
+  const item = note('pending', 'Pending')
+  const src = 'sylunae-drive:note:' + 'a'.repeat(64) + '.png'
+  item.content = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'before image' }] },
+    { type: 'image', attrs: { src, caption: 'caption' } },
+    { type: 'paragraph', content: [{ type: 'text', text: 'after image' }] },
+  ] }
+  snapshot.notes = [item]
+  mount()
+  const instance = await editor()
+  expect(instance.view.dom.textContent).toMatch(/before image此图片未下载.*captionafter image/)
+  expect(instance.view.dom.querySelector('img')).toBeNull()
+  expect(instance.getJSON().content?.[1].attrs?.src).toBe(src)
 })

@@ -200,13 +200,15 @@ export function rollbackDriveSnapshot(): void {
   })()
 }
 
-export function replaceSnapshot(snapshot: AppSnapshot, whiteNoise?: DriveWhiteNoise): void {
+export function replaceSnapshot(snapshot: AppSnapshot, whiteNoise?: DriveWhiteNoise, mediaOnly = false): void {
   const db = getDatabase()
   const insert = db.prepare('INSERT INTO app_state_sections(section, payload, updated_at) VALUES (?, ?, ?)')
   const replace = db.transaction(() => {
     if (whiteNoise !== undefined) {
-      const previous = { snapshot: loadSnapshot(), whiteNoise: readCustomWhiteNoise() }
-      driveState().prepare("INSERT OR REPLACE INTO drive_state VALUES ('rollback', ?)").run(JSON.stringify(previous))
+      if (!mediaOnly) {
+        const previous = { snapshot: loadSnapshot(), whiteNoise: readCustomWhiteNoise() }
+        driveState().prepare("INSERT OR REPLACE INTO drive_state VALUES ('rollback', ?)").run(JSON.stringify(previous))
+      }
       const createdAt = new Date().toISOString()
       writeCustomWhiteNoise(whiteNoise.map(({ localPath, ...item }) => ({ ...item, path: localPath, createdAt })))
     }

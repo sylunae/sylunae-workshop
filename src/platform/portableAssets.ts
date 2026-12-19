@@ -3,7 +3,7 @@ import { encodeBytes } from './binary'
 /** Explicit exports embed managed attachments again, preserving desktop backup compatibility. */
 export async function portableBackupMedia<T>(snapshot: T): Promise<T> {
   const assets = new Map<string, string>()
-  const mediaFields = new Set(['src', 'image', 'cover', 'homeWallpaper', 'characterImage', 'pressSound', 'releaseSound', 'coverImagePath', 'coverPath', 'faviconUrl'])
+  const mediaFields = new Set(['src', 'image', 'cover', 'homeWallpaper', 'characterImage', 'pressSound', 'releaseSound', 'coverImagePath', 'coverPath', 'faviconUrl', 'iconUrl'])
   const walk = async (value: unknown, field = ''): Promise<unknown> => {
     if (typeof value === 'string') {
       if (!mediaFields.has(field)) return value

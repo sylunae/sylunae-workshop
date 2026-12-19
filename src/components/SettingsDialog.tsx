@@ -292,7 +292,7 @@ function ConnectionSettings({ username, onUsernameChange, onSave }: { username: 
 function FocusSettings({ alarmPath, onAlarmPathChange }: { alarmPath: string; onAlarmPathChange: (path: string) => void }) {
   const [choosing, setChoosing] = useState(false)
   const desktop = Boolean(window.sylunae)
-  const fileName = alarmPath.split(/[\\/]/).pop() || ''
+  const fileName = alarmPath.startsWith('sylunae-drive:') ? '提示音未下载' : alarmPath.split(/[\\/]/).pop() || ''
   const chooseAlarm = async () => {
     if (!window.sylunae) return
     setChoosing(true)
@@ -305,7 +305,7 @@ function FocusSettings({ alarmPath, onAlarmPathChange }: { alarmPath: string; on
     unlockPomodoroAlarm()
     playPomodoroAlarm(alarmPath)
   }
-  return <section className="settings-pane focus-settings"><SettingHeading icon={<BellRing />} title="番茄钟提示音" description="专注或休息结束时播放；未设置时使用默认的柔和钟铃。" /><div className="alarm-source"><div className="alarm-source-icon"><BellRing size={18} /></div><div><strong className={fileName ? 'user-content' : undefined}>{fileName || '默认钟铃'}</strong><small>{fileName ? '已选择自定义本地音频' : desktop ? '三声渐进的柔和提示音' : '自定义音频为客户端专属功能'}</small></div></div><div className="alarm-actions"><Button variant="outline" className="button secondary" onClick={() => void chooseAlarm()} disabled={!desktop || choosing}><FolderOpen size={16} />{choosing ? '正在选择…' : '选择音频'}</Button><Button variant="outline" className="button secondary" onClick={previewAlarm} disabled={!desktop}><Play size={16} fill="currentColor" />试听</Button>{fileName && <Button variant="ghost" className="button alarm-reset" onClick={() => onAlarmPathChange('')}><RotateCcw size={16} />恢复默认</Button>}</div><small className="settings-note">支持 MP3、M4A、WAV、OGG、FLAC 等本地音频。若文件被移动或无法读取，将自动使用默认钟铃。</small></section>
+  return <section className="settings-pane focus-settings"><SettingHeading icon={<BellRing />} title="番茄钟提示音" description="专注或休息结束时播放；未设置时使用默认的柔和钟铃。" /><div className="alarm-source"><div className="alarm-source-icon"><BellRing size={18} /></div><div><strong className={fileName ? 'user-content' : undefined}>{fileName || '默认钟铃'}</strong><small>{alarmPath.startsWith('sylunae-drive:') ? '暂时使用默认钟铃' : fileName ? '已选择自定义本地音频' : desktop ? '三声渐进的柔和提示音' : '自定义音频为客户端专属功能'}</small></div></div><div className="alarm-actions"><Button variant="outline" className="button secondary" onClick={() => void chooseAlarm()} disabled={!desktop || choosing}><FolderOpen size={16} />{choosing ? '正在选择…' : '选择音频'}</Button><Button variant="outline" className="button secondary" onClick={previewAlarm} disabled={!desktop}><Play size={16} fill="currentColor" />试听</Button>{fileName && <Button variant="ghost" className="button alarm-reset" onClick={() => onAlarmPathChange('')}><RotateCcw size={16} />恢复默认</Button>}</div><small className="settings-note">支持 MP3、M4A、WAV、OGG、FLAC 等本地音频。若文件被移动或无法读取，将自动使用默认钟铃。</small></section>
 }
 
 function DataSettings({ counts, onExport, onImport, inputRef, onFile, onExportPartial, onImportPartial, partialInputRef, onPartialFile }: { counts: { notes: number; goals: number; tracks: number }; onExport: () => void; onImport: () => void; inputRef: React.RefObject<HTMLInputElement | null>; onFile: (file: File) => void; onExportPartial: (section: PartialBackupSection) => void; onImportPartial: () => void; partialInputRef: React.RefObject<HTMLInputElement | null>; onPartialFile: (file: File) => void }) {
@@ -324,7 +324,7 @@ function AboutSettings() {
   useEffect(refreshTools, [desktop])
   return <div className="about-settings">
     <section className="settings-pane"><SettingHeading icon={<ShieldCheck />} title="法律与隐私" description="了解工坊如何处理数据，以及使用应用的相关约定。" /><LegalLinks /></section>
-    <section className="settings-pane"><SettingHeading icon={desktop || isAndroid ? <HardDrive /> : <Globe2 />} title="运行环境" description={isAndroid ? 'Android 客户端' : desktop ? 'Electron 桌面版' : '浏览器轻量版'} /><dl className="environment-list"><div><dt>数据位置</dt><dd>{isAndroid ? '应用私有目录 · SQLite 数据库' : desktop ? '本机 SQLite 数据库' : '浏览器 IndexedDB'}</dd></div><div><dt>本地音乐</dt><dd>{isAndroid ? '可用 · 支持后台播放' : desktop ? '可用' : '客户端专属'}</dd></div><div><dt>云端备份</dt><dd>{window.sylunae?.driveBackup ? 'Google Drive · 自动同步与手动备份' : '客户端专属'}</dd></div><div><dt>应用版本</dt><dd>{version}</dd></div></dl></section>
+    <section className="settings-pane"><SettingHeading icon={desktop || isAndroid ? <HardDrive /> : <Globe2 />} title="运行环境" description={isAndroid ? 'Android 客户端' : desktop ? 'Electron 桌面版' : '浏览器轻量版'} /><dl className="environment-list"><div><dt>数据位置</dt><dd>{isAndroid ? '应用私有目录 · SQLite 数据库' : desktop ? '本机 SQLite 数据库' : '浏览器 IndexedDB'}</dd></div><div><dt>本地音乐</dt><dd>{isAndroid ? '可用 · 支持后台播放' : desktop ? '可用' : '客户端专属'}</dd></div><div><dt>云端备份</dt><dd>{window.sylunae?.driveBackup ? 'Google Drive · 手动存档与媒体管理' : '客户端专属'}</dd></div><div><dt>应用版本</dt><dd>{version}</dd></div></dl></section>
     {isAndroid && <section className="settings-pane">
       <SettingHeading icon={<Download />} title="应用更新" description="检查 Android 正式版更新。" />
       <AndroidUpdate />

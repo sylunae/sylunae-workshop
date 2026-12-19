@@ -62,7 +62,7 @@ export function playPomodoroAlarm(path = '') {
   if (!window.sylunae) return
   const current = context()
   const play = () => {
-    if (!path) { playDefaultAlarm(current); return }
+    if (!path || path.startsWith('sylunae-drive:')) { playDefaultAlarm(current); return }
     void playCustomAlarm(current, path).catch(() => playDefaultAlarm(current))
   }
   if (current.state === 'suspended') void current.resume().then(play).catch(() => undefined)

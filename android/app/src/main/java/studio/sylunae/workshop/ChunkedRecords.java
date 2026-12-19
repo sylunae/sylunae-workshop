@@ -67,6 +67,9 @@ final class ChunkedRecords {
         commit(db, token, replace, deletedNotes, false);
     }
     static void commit(SQLiteDatabase db,String token,boolean replace,JSONArray deletedNotes,boolean driveRestore) throws Exception {
+        commit(db, token, replace, deletedNotes, driveRestore, false);
+    }
+    static void commit(SQLiteDatabase db,String token,boolean replace,JSONArray deletedNotes,boolean driveRestore,boolean mediaOnly) throws Exception {
         db.beginTransaction();
         try {
             ArrayList<String[]> keys=new ArrayList<>();
@@ -81,7 +84,7 @@ final class ChunkedRecords {
                 if (!replace || keys.stream().noneMatch(key -> key[0].equals("records") && key[1].equals("drive:whiteNoise"))) {
                     throw new IOException("云端恢复数据不完整。");
                 }
-                keepDriveRollback(db);
+                if (!mediaOnly) keepDriveRollback(db);
             } else if (keys.stream().anyMatch(key -> key[1].equals("drive:whiteNoise"))) {
                 throw new IOException("无效的云端数据导入请求。");
             }

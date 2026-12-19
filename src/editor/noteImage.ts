@@ -57,6 +57,10 @@ export const NoteImage = Image.extend({
       figure.dataset.type = 'note-image'
       const image = document.createElement('img')
       const caption = document.createElement('figcaption')
+      const pending = document.createElement('span')
+      pending.className = 'note-image-pending'
+      pending.textContent = '此图片未下载 · 在设置 → 数据与备份 → 笔记附件中下载'
+      pending.contentEditable = 'false'
       figure.append(image)
       const render = () => {
         const generation = ++version
@@ -69,6 +73,12 @@ export const NoteImage = Image.extend({
         if (text) { figure.dataset.caption = text; caption.textContent = text; figure.append(caption) }
         else { delete figure.dataset.caption; caption.remove() }
         const show = (url: string) => { if (!destroyed && generation === version) image.src = url }
+        if (source.startsWith('sylunae-drive:note:')) {
+          image.removeAttribute('src')
+          image.replaceWith(pending)
+          return
+        }
+        pending.replaceWith(image)
         if (source.startsWith(noteAssetPrefix)) {
           const resource = acquireNoteImageUrl(source)
           release = resource.release

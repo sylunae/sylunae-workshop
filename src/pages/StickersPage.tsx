@@ -28,11 +28,13 @@ function StickerImage({ sticker }: { sticker: Sticker }) {
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
+    if (sticker.src.startsWith('sylunae-drive:')) return
     const asset = acquireNoteImageUrl(sticker.src)
     void asset.url.then((source) => { if (active) setUrl(source) }, () => { if (active) setFailed(true) })
     return () => { active = false; asset.release() }
   }, [sticker.src])
 
+  if (sticker.src.startsWith('sylunae-drive:')) return <span className="collection-sticker-unavailable"><ImageOff size={20} />未下载</span>
   if (failed) return <span className="collection-sticker-unavailable"><ImageOff size={20} />无法预览</span>
   return url ? <img className="private-media" src={url} alt={stickerLabel(sticker)} loading="lazy" onError={() => setFailed(true)} /> : null
 }

@@ -6,14 +6,33 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { registerGoogleDriveBackup } from '../../electron/main/googleDriveBackup'
 import { createDefaultSnapshot } from '../shared/defaults'
-import { driveManifestSchema, type DrivePublishGuard } from '../shared/driveBackup'
-import type { AppSnapshot } from '../shared/types'
+import type { DriveData, DrivePublishGuard, MediaResult } from '../shared/driveBackup'
+import { gunzipSync } from 'node:zlib'
+import { createAndroidDriveBackup } from '../platform/androidDriveBackup'
+
+const native = vi.hoisted(() => ({
+  latest: vi.fn(), status: vi.fn(), inspect: vi.fn(), upload: vi.fn(), removeSave: vi.fn(), stage: vi.fn(), discard: vi.fn(),
+}))
+vi.mock('@capacitor/core', () => ({ Capacitor: { convertFileSrc: (uri: string) => uri }, registerPlugin: () => native }))
 
 const mock = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, token?: string, guard?: DrivePublishGuard) => Promise<unknown>>(),
   load: vi.fn(),
   directory: '',
+  cloudPath: '',
+  reads: 0,
+  mutate: false,
 }))
+vi.mock('node:fs/promises', async importOriginal => {
+  const fs = await importOriginal<typeof import('node:fs/promises')>()
+  return { ...fs, stat: async (path: string, options: { bigint: true }) => {
+    const info = await fs.stat(path, options)
+    if (path !== mock.cloudPath) return info
+    // Simulate a provider changing ctime but leaving size and mtime unchanged.
+    if (++mock.reads === 2 && mock.mutate) await fs.writeFile(path, 'BBBB')
+    return { ...info, isFile: () => true, ctimeNs: BigInt(mock.reads) }
+  } }
+})
 vi.mock('electron', () => ({ app: { getPath: () => mock.directory }, ipcMain: { handle: (key: string, fn: never) => mock.handlers.set(key, fn) } }))
 vi.mock('../../electron/main/database', () => ({ loadSnapshot: mock.load, getNoteAsset: () => null, putNoteAsset: (bytes: Buffer) => hash(bytes) }))
 vi.mock('../../electron/main/resourceManager', () => ({ listResources: async () => ({ items: [] }) }))
@@ -34,19 +53,25 @@ const call = (key: string, token?: string, guard?: DrivePublishGuard) =>
 function setupDrive() {
   const saved = new Map<string, { bytes: Buffer; role: string }>()
   const sessions = new Map<string, { role: string; bytes: Buffer }>()
+  let sequence = 0
   const record = (role: string, bytes: Buffer) => {
-    const id = 'file-' + saved.size
+    const id = 'file-' + sequence++
     saved.set(id, { role, bytes })
     return Response.json({ id, size: String(bytes.length), sha256Checksum: hash(bytes) })
   }
   let rejectMedia = false
   vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit) => {
+    if (url.startsWith('capacitor://')) return new Response(new Uint8Array(saved.get(url.slice('capacitor://'.length))!.bytes))
     expect(new Headers(options.headers).get('Authorization')).toBe('Bearer test-token')
     const address = new URL(url)
     if (address.pathname.endsWith('/about')) return Response.json({ user: { permissionId: 'account-id', emailAddress: 'test@example.com' } })
     if (address.searchParams.get('alt') === 'media') {
       const file = saved.get(address.pathname.split('/').at(-1)!)
       return file ? new Response(new Uint8Array(file.bytes)) : new Response(null, { status: 404 })
+    }
+    if (options.method === 'DELETE') {
+      saved.delete(address.pathname.split('/').at(-1)!)
+      return new Response(null, { status: 204 })
     }
     const mode = address.searchParams.get('uploadType')
     if (mode === 'multipart') {
@@ -57,6 +82,7 @@ function setupDrive() {
       const metadata = JSON.parse(body.subarray(headerEnd, endMetadata).toString())
       const dataStart = body.indexOf('\r\n\r\n', endMetadata) + 4
       const dataEnd = body.lastIndexOf('\r\n--' + boundary)
+      if (rejectMedia) return new Response(null, { status: 403 })
       return record(metadata.appProperties.sylunae, body.subarray(dataStart, dataEnd))
     }
     if (mode === 'resumable') {
@@ -88,29 +114,11 @@ function setupDrive() {
   return {
     saved,
     rejectMedia: () => { rejectMedia = true },
-    manifests: () => [...saved.values()].filter(({ role }) => role === 'manifest-v1').map(({ bytes }) => driveManifestSchema.parse(JSON.parse(bytes.toString()))),
+    saves: () => [...saved.values()].filter(({ role }) => role === 'save-v2'),
   }
 }
 
-it('publishes and reads a notebook revision independently of the full backup', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'sylunae-notebook-transport-'))
-  mock.directory = directory
-  try {
-    setupDrive()
-    registerGoogleDriveBackup()
-    const invoke = (key: string, ...args: unknown[]) => Reflect.apply(mock.handlers.get('drive:' + key)!, undefined, [{}, ...args])
-    const bytes = new TextEncoder().encode('{"title":"note"}')
-    const object = await invoke('notebook-put', bytes, 'application/json')
-    const value = { format: 'notebook-v1', ancestors: [], notes: [{ id: 'note', object, assets: [] }], folders: [] }
-    const id = await invoke('notebook-publish', value, null)
-    expect(await invoke('notebook-latest')).toMatchObject({ ...value, id })
-    expect(await invoke('notebook-read', object)).toEqual(bytes)
-    expect(await invoke('latest')).toBeNull()
-    await expect(invoke('notebook-publish', value, null)).rejects.toThrow('云端版本在同步期间发生变化')
-  } finally { await rm(directory, { recursive: true, force: true }) }
-})
-
-it('uploads separate verified objects, reuses media on a note edit, and keeps the last manifest on a failed upload', async () => {
+it('publishes a single compressed save separately from batched media and guards both directions', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'sylunae-drive-test-'))
   mock.directory = directory
   try {
@@ -140,49 +148,104 @@ it('uploads separate verified objects, reuses media on a note edit, and keeps th
 
     const first = await call('prepare') as { token: string; missing: string[] }
     expect(first.missing).toEqual([])
-    await call('upload', first.token)
-    const [manifest] = drive.manifests()
-    expect(manifest.media).toHaveLength(2)
-    expect(drive.saved.get(manifest.media.find((item) => item.sha256 === hash(music))!.id)!.bytes.equals(music)).toBe(true)
-    const notes = JSON.parse(drive.saved.get(manifest.sections.notes.id)!.bytes.toString())
-    expect(notes[0].content.content[0].attrs.src).toBe('sylunae-drive:note:' + hash(Buffer.from('original image')))
-    const firstPreview = await call('latest') as { id: string }
-    const stale = await call('prepare') as { token: string }
-    await expect(call('upload', stale.token, { accountId: 'account-id', head: null })).rejects.toThrow('云端版本在同步期间发生变化')
-    expect(drive.manifests()).toHaveLength(1)
-
-    snapshot.notes[0].title = '改过的笔记'
-    const next = await call('prepare') as { token: string; uploadFiles: number }
-    expect(next.uploadFiles).toBe(1)
-    expect(await call('upload', next.token, { accountId: 'account-id', head: firstPreview.id })).toMatchObject({ uploaded: 1 })
-    expect(drive.manifests()[1].media).toEqual(manifest.media)
-    expect(drive.manifests()[1].ancestors).toEqual([firstPreview.id])
-    expect(drive.manifests()[1].sections.notes.id).not.toBe(manifest.sections.notes.id)
-    await expect(call('download', firstPreview.id)).rejects.toThrow('云端备份已更新')
-    const latest = await call('latest') as { id: string }
-    const firstRestore = await call('preview-restore') as { downloadFiles: number }
-    const restored = await call('download', latest.id) as { snapshot: AppSnapshot; downloaded: number; reused: number }
-    expect(restored.downloaded).toBe(firstRestore.downloadFiles)
-    expect(restored.reused).toBe(0)
-    expect(await call('preview-restore')).toMatchObject({ downloadFiles: 0, downloadBytes: 0, reuseFiles: restored.downloaded })
-    expect(await call('download', latest.id)).toMatchObject({ downloaded: 0, reused: restored.downloaded })
-    expect(restored.snapshot.notes[0].title).toBe('改过的笔记')
-    expect(restored.snapshot.collectionExtras.memes).toEqual(snapshot.collectionExtras.memes)
-    expect(restored.snapshot.collectionExtras.stickerPacks[0].stickers[0]).toEqual({
-      ...snapshot.collectionExtras.stickerPacks[0].stickers[0], src: 'sylunae-note-asset:' + hash(Buffer.from('original image')),
+    const guard = { accountId: 'account-id', head: null }
+    const invoke = async (key: string, ...args: unknown[]) => Reflect.apply(mock.handlers.get('drive:' + key)!, undefined, [{ sender: { isDestroyed: () => true } }, ...args])
+    const local = { snapshot, whiteNoise: [] }
+    const empty = { snapshot: createDefaultSnapshot(), whiteNoise: [] }
+    const { id } = await call('upload', first.token, guard) as { id: string }
+    expect(drive.saved.size).toBe(1)
+    const json = gunzipSync(drive.saves()[0].bytes).toString()
+    expect(json).not.toContain('base64')
+    expect(json).not.toContain('test.mp3')
+    expect(json).toContain('sylunae-drive:note:' + hash(Buffer.from('original image')) + '.png')
+    expect(await call('latest')).toMatchObject({ id, counts: { notes: 1, tracks: 1, images: 1 } })
+    // Feed the exact desktop archive into the Android bridge, edit offline without
+    // media, then pass the Android output back through the Electron IPC handlers.
+    const phone = createAndroidDriveBackup(vi.fn())
+    native.latest.mockResolvedValue({ id, uri: 'capacitor://' + id })
+    native.status.mockResolvedValue({ connected: true, account: { id: guard.accountId, label: 'Phone' } })
+    const fromDesktop = await phone.download(id, () => {}, empty)
+    expect(fromDesktop.snapshot.imageLibrary.assets[0].missing).toBe(true)
+    fromDesktop.snapshot.notes[0].title = '来自手机'
+    let staged = Buffer.alloc(0)
+    native.stage.mockImplementation(({ data, first }) => {
+      staged = Buffer.concat([first ? Buffer.alloc(0) : staged, Buffer.from(data, 'base64')])
+      return { path: 'staged' }
     })
+    native.inspect.mockImplementation(() => ({ size: staged.length, sha256: hash(staged) }))
+    native.discard.mockResolvedValue(undefined)
+    native.removeSave.mockImplementation(({ id }) => { drive.saved.delete(id) })
+    native.upload.mockImplementation(() => {
+      drive.saved.set('phone', { role: 'save-v2', bytes: staged })
+      return { id: 'phone' }
+    })
+    const phonePlan = await phone.prepare(fromDesktop.snapshot)
+    expect(phonePlan.missing).toEqual([])
+    await phone.upload(phonePlan.token, () => {}, { ...guard, head: id })
+    const phoneResult = await invoke('download', 'phone', local) as DriveData
+    expect(phoneResult.snapshot.notes[0].title).toBe('来自手机')
+    expect(phoneResult.snapshot.tracks[0].path).toBe(audio)
+    expect(drive.saved.size).toBe(1)
+
+    const pending = await invoke('download', 'phone', empty) as DriveData
+    expect(pending.snapshot.tracks[0].missing).toBe(true)
+    expect(pending.snapshot.imageLibrary.assets[0].missing).toBe(true)
+    expect((await invoke('download', 'phone', local)).snapshot.tracks[0].path).toBe(audio)
+    const media = (action: string, group: string, value: DriveData) => invoke('media', action, { group, local: value }) as Promise<MediaResult>
+    expect((await media('download', 'notes', pending)).missing).toEqual(['来自手机'])
+    expect((await media('upload', 'notes', local)).transferred).toBe(1)
+    expect((await media('upload', 'all', local)).transferred).toBe(1)
+    expect((await media('upload', 'all', local)).transferred).toBe(0)
+    expect(drive.saved.size).toBe(3)
+    const notes = await media('download', 'notes', pending)
+    expect(notes.snapshot.notes[0].content.content?.[0].attrs?.src).toBe('sylunae-note-asset:' + hash(Buffer.from('original image')))
+    expect(notes.snapshot.tracks[0].missing).toBe(true)
+    const restored = await media('download', 'all', notes)
+    expect(restored.snapshot.tracks[0].missing).toBe(false)
     expect((await readFile(restored.snapshot.tracks[0].path)).equals(music)).toBe(true)
     expect(await readFile(restored.snapshot.imageLibrary.assets[0].path, 'utf8')).toBe('original image')
+    expect(restored.snapshot.collectionExtras.stickerPacks[0].stickers[0].src).toMatch(/^sylunae-note-asset:/)
 
-    await writeFile(audio, 'new music')
-    const failed = await call('prepare') as { token: string }
+    const stale = await invoke('prepare', pending.snapshot)
+    expect(stale.missing).toEqual([])
+    await expect(call('upload', stale.token, guard)).rejects.toThrow('云端')
+    const second = await invoke('upload', stale.token, { ...guard, head: 'phone' })
+    expect(drive.saves()).toHaveLength(1)
+    expect(drive.saved.has('phone')).toBe(false)
+    await expect(invoke('download', 'phone', empty)).rejects.toThrow('云端')
+    const failed = await invoke('prepare', snapshot)
     drive.rejectMedia()
-    await expect(call('upload', failed.token)).rejects.toThrow('HTTP 403')
-    expect(drive.manifests()).toHaveLength(2)
-
+    await expect(invoke('upload', failed.token, { ...guard, head: second.id })).rejects.toThrow('HTTP 403')
+    expect(await call('latest')).toMatchObject({ id: second.id })
     await rm(audio)
-    const missing = await call('prepare') as { token: string; missing: string[] }
-    expect(missing.missing[0]).toContain('歌曲')
-    await expect(call('upload', missing.token)).rejects.toThrow('缺失文件')
+    expect((await invoke('prepare', snapshot)).missing).toContain('歌曲 · 文件不存在，请重新定位')
   } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it.each([false, true])('checks OneDrive attribute changes against the bytes (modified: %s)', async mutate => {
+  const directory = await mkdtemp(join(tmpdir(), 'sylunae-cloud-file-'))
+  mock.directory = directory
+  mock.cloudPath = join(directory, '【角色】图片.avif')
+  mock.reads = 0
+  mock.mutate = mutate
+  try {
+    await writeFile(mock.cloudPath, 'AAAA')
+    const snapshot = createDefaultSnapshot()
+    snapshot.settings.pomodoroAlarmPath = mock.cloudPath
+    mock.load.mockReturnValue(snapshot)
+    setupDrive()
+    registerGoogleDriveBackup()
+    const result = await call('prepare') as { missing: string[]; uploadBytes: number }
+    expect(mock.reads).toBe(3)
+    if (mutate) {
+      expect(result.missing[0]).toContain('读取期间文件已变化')
+      expect(result.uploadBytes).toBe(0)
+    } else {
+      expect(result.missing).toEqual([])
+      expect(result.uploadBytes).toBeGreaterThan(0)
+    }
+  } finally {
+    mock.cloudPath = ''
+    await rm(directory, { recursive: true, force: true })
+  }
 })

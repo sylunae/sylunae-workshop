@@ -23,6 +23,16 @@ describe('Android large-data persistence', () => {
     await expect(writeAndroidSnapshot(call, createDefaultSnapshot(), true)).rejects.toThrow('Disk full')
     expect(calls).toEqual(['storage:stage', 'storage:abort'])
   })
+  it('requests a rollback copy for a restore but preserves it when filling in media', async () => {
+    const run = vi.fn(async () => undefined) as unknown as NativeCall
+    const snapshot = createDefaultSnapshot()
+    const sound = { id: 'noise', title: 'noise', localPath: 'sylunae-drive:path:' + 'b'.repeat(64) + '.mp3', duration: 1, size: 100 }
+    await writeAndroidSnapshot(run, snapshot, true, [sound])
+    expect(run).toHaveBeenLastCalledWith('storage:commit', expect.objectContaining({ driveRestore: true, replace: true }))
+    expect(run).not.toHaveBeenCalledWith('storage:commit', expect.objectContaining({ mediaOnly: true }))
+    await writeAndroidSnapshot(run, snapshot, true, [{ ...sound, localPath: 'drive-media/test.mp3' }], true)
+    expect(run).toHaveBeenLastCalledWith('storage:commit', expect.objectContaining({ driveRestore: true, replace: true, mediaOnly: true }))
+  })
   it('retains note row granularity and sends deletions in the final transaction', async () => {
     const calls: Array<{ op: string; options?: Record<string, unknown> }> = []
     const call: NativeCall = async (op, options) => { calls.push({ op, options }); return undefined as never }

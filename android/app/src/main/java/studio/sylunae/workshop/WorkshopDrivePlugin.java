@@ -128,7 +128,7 @@ public class WorkshopDrivePlugin extends Plugin {
 
     @PluginMethod public void latest(PluginCall call) {
         run(call, () -> {
-            String role = call.getBoolean("notebook", false) ? "notebook-v1" : "manifest-v1";
+            String role = call.getBoolean("save", false) ? "save-v2" : "manifest-v1";
             Uri url = Uri.parse(API + "/files").buildUpon()
                 .appendQueryParameter("spaces", "appDataFolder")
                 .appendQueryParameter("q", "trashed = false and appProperties has { key='sylunae' and value='" + role + "' }")
@@ -147,12 +147,19 @@ public class WorkshopDrivePlugin extends Plugin {
         });
     }
 
-    @PluginMethod public void revision(PluginCall call) {
+    @PluginMethod public void removeSave(PluginCall call) {
         run(call, () -> {
             String id = call.getString("id", "");
             if (!id.matches("[A-Za-z0-9_-]{1,256}")) throw new IOException("云端文件 ID 无效。");
-            JSONObject file = WorkshopDriveFiles.json(open(API + "/files/" + id + "?fields=id,size,sha256Checksum", ""), 256 * 1024);
-            return downloadManifest(file);
+            String url = API + "/files/" + id;
+            JSONObject file = WorkshopDriveFiles.json(open(url + "?fields=appProperties", ""), 256 * 1024);
+            if (!"save-v2".equals(file.getJSONObject("appProperties").optString("sylunae"))) throw new IOException("无效的存档。");
+            HttpURLConnection request = connection(url, token(), "");
+            try {
+                request.setRequestMethod("DELETE");
+                if (request.getResponseCode() != 204) throw new IOException("旧存档清理失败。");
+            } finally { request.disconnect(); }
+            return new JSObject();
         });
     }
 
@@ -261,16 +268,15 @@ public class WorkshopDrivePlugin extends Plugin {
             File file = uploadFile(call.getString("path", ""));
             long size = call.getData().getLong("size");
             String hash = call.getString("sha256", "");
-            boolean manifest = call.getBoolean("manifest", false);
-            boolean notebook = call.getBoolean("notebook", false);
+            boolean save = call.getBoolean("save", false);
             if (!file.isFile() || size <= 0 || size != file.length() || !hash.matches("[a-f0-9]{64}")) {
                 throw new IOException("备份文件已变化，请重新检查备份。");
             }
             String access = token();
             JSONObject metadata = new JSONObject()
-                .put("name", notebook ? "sylunae-notebook-" + hash + ".json" : manifest ? "sylunae-backup-" + hash + ".json" : hash)
+                .put("name", save ? "sylunae.json.gz" : hash)
                 .put("parents", new JSONArray().put("appDataFolder"))
-                .put("appProperties", new JSONObject().put("sylunae", notebook ? "notebook-v1" : manifest ? "manifest-v1" : "object-v1"));
+                .put("appProperties", new JSONObject().put("sylunae", save ? "save-v2" : "object-v1"));
             HttpURLConnection initial = connection("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,size,sha256Checksum", access, "");
             String location;
             try {

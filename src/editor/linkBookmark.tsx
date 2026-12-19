@@ -65,7 +65,7 @@ function LinkBookmarkView({ node, updateAttributes }: ReactNodeViewProps) {
   }
 
   const details = <>
-    {iconUrl ? <img src={iconUrl} alt="" data-bookmark-icon /> : <span data-bookmark-icon aria-hidden="true">{host.slice(0, 1).toUpperCase()}</span>}
+    {iconUrl && !iconUrl.startsWith('sylunae-drive:') ? <img src={iconUrl} alt="" data-bookmark-icon /> : <span data-bookmark-icon aria-hidden="true">{host.slice(0, 1).toUpperCase()}</span>}
     <span data-bookmark-content>
       {editing ? <input aria-label="书签标题" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={saveTitle} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); saveTitle() } if (event.key === 'Escape') { event.preventDefault(); setDraft(label || host || href); setEditing(false) } }} /> : <span data-bookmark-label>{label || host || href}</span>}
       {description && <span data-bookmark-description>{description}</span>}

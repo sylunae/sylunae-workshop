@@ -10,7 +10,10 @@ export const defaultHomeWallpaper: HomeWallpaper = {
 const defaultWallpapers = [defaultHomeWallpaper]
 
 export function useHomeWallpaper(customWallpapers: HomeWallpaper[] | undefined, paused: boolean) {
-  const wallpapers = customWallpapers?.length ? customWallpapers : defaultWallpapers
+  const wallpapers = useMemo(() => {
+    const available = customWallpapers?.filter(item => !item.image.startsWith('sylunae-drive:'))
+    return available?.length ? available : defaultWallpapers
+  }, [customWallpapers])
   const [slide, setSlide] = useState<{ index: number; previous: number | null }>({ index: 0, previous: null })
 
   useEffect(() => {

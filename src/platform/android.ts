@@ -71,7 +71,7 @@ export function createAndroidAPI(): SylunaeAPI {
     storage: {
       load: async () => resolveAndroidFiles({ ...createDefaultSnapshot(), ...await readAndroidSnapshot(run) }, checkPaths),
       save: (patch) => writeAndroidSnapshot(run, patch, false),
-      replace: (snapshot, whiteNoise) => writeAndroidSnapshot(run, snapshot, true, whiteNoise),
+      replace: (snapshot, whiteNoise, mediaOnly) => writeAndroidSnapshot(run, snapshot, true, whiteNoise, mediaOnly),
       putNoteAsset: async (bytes, mime) => (await run<{ id: string }>('putAsset', { data: encodeBytes(bytes), mime })).id,
       getNoteAsset: async (id) => { const asset = await run<{ data?: string; mime: string }>('getAsset', { id }); return asset.data ? { bytes: decodeBytes(asset.data), mime: asset.mime } : null },
     },
@@ -149,7 +149,7 @@ export function createAndroidAPI(): SylunaeAPI {
       remove: (id) => changeResources(async (items) => {
         const item = items.find((entry) => entry.id === id)
         // Cloud media can still be referenced by another item or by the rollback snapshot.
-        if (item?.localPath && !item.localPath.startsWith('drive-media/')) await run('remove', { path: item.localPath })
+        if (item?.localPath && !item.localPath.startsWith('drive-media/') && !item.localPath.startsWith('sylunae-drive:')) await run('remove', { path: item.localPath })
         return { items: items.filter((entry) => entry.id !== id), result: undefined }
       }),
       importWhiteNoise: () => changeResources(async (items) => {

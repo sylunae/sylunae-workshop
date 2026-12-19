@@ -11,7 +11,7 @@ import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import { TableKit } from '@tiptap/extension-table'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
-import { ArchiveRestore, Bold, CheckSquare, ChevronsUpDown, Code2, Columns3, Download, ExternalLink, Folder, FolderPlus, Heading2, ImagePlus, Italic, Link2, List, ListOrdered, MoreHorizontal, NotebookPen, Pin, PinOff, Plus, Quote, RefreshCw, Rows3, Search, Sigma, Strikethrough, Table2, Trash2, Undo2, Upload, X } from 'lucide-react'
+import { ArchiveRestore, Bold, CheckSquare, ChevronsUpDown, Code2, Columns3, Download, ExternalLink, Folder, FolderPlus, Heading2, ImagePlus, Italic, Link2, List, ListOrdered, MoreHorizontal, NotebookPen, Pin, PinOff, Plus, Quote, Rows3, Search, Sigma, Strikethrough, Table2, Trash2, Undo2, Upload, X } from 'lucide-react'
 import { NodeSelection } from '@tiptap/pm/state'
 import { useAppStore } from '../app/AppStore'
 import type { Note, NoteFolder } from '../shared/types'
@@ -46,34 +46,13 @@ function matchesFolder(note: Note, filter: FolderFilter) {
 }
 const NoteDetailsSummary = DetailsSummary.extend({ content: 'inline*' })
 
-function NotebookSyncButton() {
-  const { driveSync } = useAppStore()
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  if (!driveSync.syncNotebookNow) return null
-  const sync = async () => {
-    setBusy(true)
-    setMessage('')
-    try { setMessage(await driveSync.syncNotebookNow!()) }
-    catch (error) {
-      setMessage(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : '笔记同步失败，请重试。')
-    } finally { setBusy(false) }
-  }
-  return <>
-    <Button variant="outline" className="button" disabled={busy} onClick={() => void sync()}>
-      <RefreshCw size={17} />{busy ? '同步中…' : '立即同步'}
-    </Button>
-    {message && <span className="notebook-sync-message" role="status">{message}</span>}
-  </>
-}
-
 export function NotesPage({ createOnOpen = false }: { createOnOpen?: boolean }) {
-  const { snapshot, snapshotEpoch, noteRevisions, update } = useAppStore()
+  const { snapshot, snapshotEpoch, update } = useAppStore()
   if (!snapshot) return null
-  return <NotesWorkspace notes={snapshot.notes} folders={snapshot.folders} snapshotEpoch={snapshotEpoch} noteRevisions={noteRevisions} update={update} createOnOpen={createOnOpen} />
+  return <NotesWorkspace notes={snapshot.notes} folders={snapshot.folders} snapshotEpoch={snapshotEpoch} update={update} createOnOpen={createOnOpen} />
 }
 
-const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEpoch, noteRevisions, update, createOnOpen }: { notes: Note[]; folders: import('../shared/types').NoteFolder[]; snapshotEpoch: number; noteRevisions: ReadonlyMap<string, number>; update: ReturnType<typeof useAppStore>['update']; createOnOpen: boolean }) {
+const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEpoch, update, createOnOpen }: { notes: Note[]; folders: import('../shared/types').NoteFolder[]; snapshotEpoch: number; update: ReturnType<typeof useAppStore>['update']; createOnOpen: boolean }) {
   const [requestedFilter, setFolderFilter] = useState<FolderFilter>('all')
   const activeFolder = folders.find((folder) => folderKey(folder.id) === requestedFilter)
   const folderFilter = requestedFilter.startsWith('folder:') && !activeFolder ? 'all' : requestedFilter
@@ -213,7 +192,7 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
   </>
 
   return <Sheet open={browserOpen} onOpenChange={setBrowserOpen}><section className="page notes-page">
-    <header className="page-header compact"><div><span className="eyebrow">NOTES</span><h1>笔记</h1></div><div className="notes-page-actions"><NotebookSyncButton /><SheetTrigger asChild><Button variant="outline" className="button notes-browser-trigger"><NotebookPen size={17} />笔记列表</Button></SheetTrigger><Button className="button primary" onClick={addNote}><Plus size={17} />新建笔记</Button></div></header>
+    <header className="page-header compact"><div><span className="eyebrow">NOTES</span><h1>笔记</h1></div><div className="notes-page-actions"><SheetTrigger asChild><Button variant="outline" className="button notes-browser-trigger"><NotebookPen size={17} />笔记列表</Button></SheetTrigger><Button className="button primary" onClick={addNote}><Plus size={17} />新建笔记</Button></div></header>
     {undoable && <div className="notes-trash-feedback">
       <span role="status">笔记已移至回收站</span>
       <Button variant="ghost" onClick={undoTrash}>撤销</Button>
@@ -232,7 +211,7 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
       </aside>
       <div className="note-list-pane">{renderList()}</div>
       <div className="editor-pane">{editorNote
-        ? <NoteEditor key={snapshotEpoch + ":" + editorNote.id + ":" + (noteRevisions.get(editorNote.id) ?? 0)}
+        ? <NoteEditor key={snapshotEpoch + ":" + editorNote.id}
             note={editorNote} folders={folders} inTrash={Boolean(editorNote.deletedAt)}
             focusTitle={newNoteId === editorNote.id} onTitleFocused={clearNewNoteFocus}
             onSave={(patch) => saveNote(editorNote.id, patch)} onTrash={() => moveToTrash(editorNote)}
@@ -318,7 +297,6 @@ function NoteEditor({ note, folders, inTrash, focusTitle, onTitleFocused, onSave
     if (titleTimer.current) clearTimeout(titleTimer.current)
     titleTimer.current = setTimeout(commitTitle, 500)
     titleDeadline.current ??= setTimeout(commitTitle, 10_000)
-    window.dispatchEvent(new Event('sylunae:note-edited'))
   }
   const editor = useEditor({
     // Creating the editor during render can leave a destroyed instance behind
@@ -382,7 +360,6 @@ function NoteEditor({ note, folders, inTrash, focusTitle, onTitleFocused, onSave
     onUpdate: ({ editor: instance, transaction }) => {
       if (transaction.docChanged) {
         contentSaver.current?.schedule(instance.state.doc)
-        window.dispatchEvent(new Event('sylunae:note-edited'))
       }
     },
     onBlur: commitContent,
@@ -535,7 +512,7 @@ function NoteEditor({ note, folders, inTrash, focusTitle, onTitleFocused, onSave
     return true
   }).run()
 
-  return <div className="note-editor-wrap" data-notebook-note={note.id}>
+  return <div className="note-editor-wrap">
     <div className="note-editor-top">
       <Input ref={titleInput} className="note-title-input" aria-label="笔记标题" value={titleDraft} disabled={inTrash} onChange={(event) => scheduleTitle(event.target.value)} onBlur={commitTitle} placeholder="无标题笔记" />
       <Select value={note.folderId !== null && folders.some((folder) => folder.id === note.folderId) ? folderKey(note.folderId) : 'unfiled'}

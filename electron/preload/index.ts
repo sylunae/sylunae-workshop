@@ -34,14 +34,6 @@ const api: SylunaeAPI = {
     writeClipboard: (value) => ipcRenderer.invoke('translation:write-clipboard', value),
   },
   driveBackup: {
-    notebook: {
-      latest: () => ipcRenderer.invoke('drive:notebook-latest'),
-      revision: (id) => ipcRenderer.invoke('drive:notebook-revision', id),
-      legacy: (id) => ipcRenderer.invoke('drive:notebook-legacy', id),
-      read: (object) => ipcRenderer.invoke('drive:notebook-read', object),
-      put: (bytes, mime) => ipcRenderer.invoke('drive:notebook-put', bytes, mime),
-      publish: (manifest, expected) => ipcRenderer.invoke('drive:notebook-publish', manifest, expected),
-    },
     importDevelopmentClient: process.argv.includes('--sylunae-development')
       ? () => ipcRenderer.invoke('drive:import-development-client')
       : undefined,
@@ -53,9 +45,8 @@ const api: SylunaeAPI = {
     prepare: (snapshot, whiteNoise) => ipcRenderer.invoke('drive:prepare', snapshot, whiteNoise),
     upload: (token, onProgress, guard) => withDriveProgress('drive:upload', token, onProgress, guard),
     latest: () => ipcRenderer.invoke('drive:latest'),
-    revision: (id) => ipcRenderer.invoke('drive:revision', id),
-    previewRestore: () => ipcRenderer.invoke('drive:preview-restore'),
-    download: (id, onProgress) => withDriveProgress('drive:download', id, onProgress),
+    download: (id, onProgress, local) => withDriveProgress('drive:download', id, onProgress, local),
+    media: (action, group, local, onProgress) => withDriveProgress('drive:media', action, onProgress, { group, local }),
     hasRollback: () => ipcRenderer.invoke('drive:has-rollback'),
     rollback: () => ipcRenderer.invoke('drive:rollback'),
   },
@@ -93,7 +84,7 @@ const api: SylunaeAPI = {
     getNoteAsset: (id) => ipcRenderer.invoke('storage:get-note-asset', id),
     load: () => ipcRenderer.invoke('storage:load'),
     save: (patch: AppSnapshotPatch) => ipcRenderer.invoke('storage:save', patch),
-    replace: (snapshot: AppSnapshot, whiteNoise?: DriveWhiteNoise) => ipcRenderer.invoke('storage:replace', snapshot, whiteNoise),
+    replace: (snapshot: AppSnapshot, whiteNoise?: DriveWhiteNoise, mediaOnly?: boolean) => ipcRenderer.invoke('storage:replace', snapshot, whiteNoise, mediaOnly),
   },
   music: {
     pick: () => ipcRenderer.invoke('music:pick'),

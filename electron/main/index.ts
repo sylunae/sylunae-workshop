@@ -946,7 +946,7 @@ function registerIpc(): void {
   ipcMain.handle('storage:get-note-asset', (_event, id: string) => getNoteAsset(id))
   ipcMain.handle('storage:load', () => loadSnapshot())
   ipcMain.handle('storage:save', (_event, patch: AppSnapshotPatch) => saveSnapshotPatch(patch))
-  ipcMain.handle('storage:replace', (_event, snapshot: AppSnapshot, whiteNoise?: DriveWhiteNoise) => replaceSnapshot(snapshot, whiteNoise))
+  ipcMain.handle('storage:replace', (_event, snapshot: AppSnapshot, whiteNoise?: DriveWhiteNoise, mediaOnly?: boolean) => replaceSnapshot(snapshot, whiteNoise, mediaOnly))
 
   ipcMain.handle('music:pick', async () => {
     const result = await dialog.showOpenDialog({

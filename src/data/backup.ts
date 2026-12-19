@@ -90,7 +90,7 @@ const collectionExtrasSchema = z.object({
       id: z.string(),
       name: z.string(),
       fileName: z.string(),
-      src: z.string().regex(/^(?:sylunae-note-asset:[a-f0-9]{64}$|sylunae-drive:note:[a-f0-9]{64}$|data:image\/[a-z0-9.+-]+;base64,)/i),
+      src: z.string().regex(/^(?:sylunae-note-asset:[a-f0-9]{64}$|sylunae-drive:note:[a-f0-9]{64}(?:\.[a-z0-9]{1,10})?$|data:image\/[a-z0-9.+-]+;base64,)/i),
     })),
   })),
 })
