@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { validateBackup } from './backup'
 import {
   customWhiteNoiseSchema, driveBackupFormat, driveExtensionForMime, driveExtensions, driveHeadChanged,
-  driveManifestSchema, driveMediaRef, driveSectionKeys, mapDriveSnapshotMedia, mediaGroups,
-  type DriveBackupAPI, type DriveBackupInfo, type DriveData, type DriveMediaKind, type DriveMediaTransform,
+  driveManifestSchema, driveMediaRef, driveSectionKeys, mapDriveSnapshotMedia, mediaGroups, unavailableMediaRef,
+  type CoverIssue, type DriveBackupAPI, type DriveBackupInfo, type DriveData, type DriveMediaKind, type DriveMediaTransform,
   type DriveObject, type DriveUploadPlan,
 } from '../shared/driveBackup'
 
@@ -60,13 +60,25 @@ async function unpack(bytes: Uint8Array) {
   return archiveSchema.parse(await new Response(limited).json())
 }
 
-function mediaError(label: string, error: unknown) {
+function mediaReason(error: unknown) {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
-  const reason = code === 'ENOENT' ? '文件不存在，请重新定位'
+  return code === 'ENOENT' ? '原位置找不到文件'
     : ['EACCES', 'EPERM', 'EBUSY'].includes(code) ? '没有读取权限或文件被占用'
     : error instanceof Error && !code && error.message ? error.message
     : '请确认文件已下载到本机并可读取' + (code ? '（' + code + '）' : '')
-  return (label || '未命名文件') + ' · ' + reason
+}
+
+function mediaError(label: string, error: unknown, value: string, group?: string) {
+  const locations: Record<string, string> = { music: '音乐箱', images: '精选图片', notes: '笔记', noise: '白噪音', stickers: '表情包' }
+  const location = group && locations[group]
+  const path = /^(?:[a-z]:[\\/]|file:|[\\/])/i.test(value) ? ' · ' + value : ''
+  const recovery: Record<string, string> = {
+    music: '在歌曲菜单中重新定位音频，或编辑封面', images: '在图片详情中重新定位',
+    notes: '打开这篇笔记，重新插入附件', stickers: '在表情包中重新添加图片',
+    noise: '在白噪音中重新添加音频',
+  }
+  return (location ? location + ' → ' : '') + (label || '未命名文件') + path + ' · ' + mediaReason(error)
+    + '。' + (recovery[group ?? ''] ?? '在对应设置中重新选择文件')
 }
 
 export function manualDrive(storage: Storage) {
@@ -94,9 +106,10 @@ export function manualDrive(storage: Storage) {
   // Only keep references, never retain an entire library of decoded attachments.
   async function index(local: DriveData) {
     const missing = new Set<string>()
+    const covers: CoverIssue[] = []
     const originals = new Map<string, string>()
     const references = new Map<string, string>()
-    const data = await mapData(local, async (value, kind, label) => {
+    const data = await mapData(local, async (value, kind, label, group, countdownId) => {
       const ref = driveMediaRef.exec(value)
       if (ref && ref[1] === kind) return value
       const url = value.replace(/^\/(resources\/fun\/desk-companion|images)\//, '$1/')
@@ -114,11 +127,23 @@ export function manualDrive(storage: Storage) {
         originals.set(kind + ':' + file.sha256, value)
         return reference
       } catch (error) {
-        missing.add(mediaError(label, error))
-        return value
+        if (countdownId !== undefined) {
+          covers.push({ id: countdownId, title: label, path: value, reason: mediaReason(error) })
+          // Only the prepared copy omits the broken decoration, never the local event.
+          return ''
+        }
+        missing.add(mediaError(label, error, value, group))
+        // Managed files retain their original address even if this device lost the bytes.
+        const managed = /(?:^|[\\/])drive-media[\\/]([a-f0-9]{64}\.[a-z0-9]{1,10})$/.exec(value)
+          ?? /^sylunae-media:\/\/drive\/([a-f0-9]{64}\.[a-z0-9]{1,10})$/.exec(value)
+        if (managed && kind !== 'note') return 'sylunae-drive:' + kind + ':' + managed[1]
+        // Never serialize an unreadable absolute path or a failed base64 payload.
+        const noteId = /^sylunae-note-asset:([a-f0-9]{64})$/.exec(value)?.[1]
+        const key = noteId ?? crypto.randomUUID().replaceAll('-', '').padStart(64, '0')
+        return 'sylunae-drive:' + kind + ':' + key + '.missing'
       }
     })
-    return { data, originals, missing: [...missing] }
+    return { data, originals, covers, missing: [...missing] }
   }
 
   const operations: Pick<DriveBackupAPI, 'latest' | 'prepare' | 'upload' | 'download' | 'media'> = {
@@ -126,9 +151,8 @@ export function manualDrive(storage: Storage) {
     prepare: (snapshot, whiteNoise = []) => exclusive(async () => {
       pending = undefined
       const account = await storage.account()
-      const { data, missing } = await index({ snapshot, whiteNoise })
-      const plan = { token: crypto.randomUUID(), account, ...counts(data.snapshot), missing, uploadBytes: 0 }
-      if (missing.length) return plan
+      const { data, covers, missing } = await index({ snapshot, whiteNoise })
+      const plan = { token: crypto.randomUUID(), account, ...counts(data.snapshot), covers, missing, uploadBytes: 0 }
       data.snapshot.imageLibrary.roots = data.snapshot.imageLibrary.roots.map(root => ({ ...root, path: '', missing: true }))
       const createdAt = new Date().toISOString()
       const validated = validateBackup({ format: 'siyue-workshop-backup', version: 1, exportedAt: createdAt, snapshot: data.snapshot })
@@ -197,14 +221,21 @@ export function manualDrive(storage: Storage) {
     media: (action, group, local, progress) => exclusive(async () => {
       if (!Object.hasOwn(mediaGroups, group) || !['upload', 'download'].includes(action)) throw new Error('无效的资源操作。')
       const cloud = await storage.objects()
+      const covers: CoverIssue[] = []
       const done = new Map<string, string>()
       const missing = new Set<string>()
       let transferred = 0, reused = 0, total = 0, completed = 0
+      let consecutiveFailures = 0
+      const failed = (label: string, error: unknown) => {
+        consecutiveFailures++
+        missing.add(label + ' · ' + mediaReason(error))
+        if (consecutiveFailures === 3) missing.add('连续三次传输失败，剩余文件已暂停。请检查网络和可用空间后重试。')
+      }
       const selected = (value: string, section?: string) => (group === 'all' || group === section)
-        && (action === 'download' ? driveMediaRef.test(value) : !driveMediaRef.test(value))
+        && !unavailableMediaRef.test(value) && (action === 'download' ? driveMediaRef.test(value) : !driveMediaRef.test(value))
       await mapData(local, async (value, _, __, section) => { if (selected(value, section)) total++; return value })
-      const data = await mapData(local, async (value, kind, label, section) => {
-        if (!selected(value, section)) return value
+      const data = await mapData(local, async (value, kind, label, section, countdownId) => {
+        if (consecutiveFailures >= 3 || !selected(value, section)) return value
         // Avoid flooding IPC and React when a large group is already present.
         if (completed % 25 === 0 || completed + 1 === total) progress({ message: action === 'upload' ? '检查并上传资源' : '检查并下载资源', completed, total })
         completed++
@@ -215,31 +246,44 @@ export function manualDrive(storage: Storage) {
             file = await storage.inspect(value, kind)
             if (!file?.size) throw new Error('文件为空或无法读取')
           } catch (error) {
-            missing.add(mediaError(label, error))
+            if (countdownId !== undefined) covers.push({ id: countdownId, title: label, path: value, reason: mediaReason(error) })
+            else missing.add(mediaError(label, error, value, section))
             return value
           }
           if (cloud.get(file.sha256)?.size === file.size || done.has(file.sha256)) reused++
-          else { await storage.upload(file); done.set(file.sha256, value); transferred++ }
+          else {
+            try { await storage.upload(file) }
+            catch (error) { failed(label, error); return value }
+            consecutiveFailures = 0
+            done.set(file.sha256, value)
+            transferred++
+          }
           return value
         }
         const [, expected, sha256, ext = ''] = driveMediaRef.exec(value)!
         const entry = cloud.get(sha256)
-        if (expected !== kind || !entry) { missing.add(label); return value }
+        if (expected !== kind || !entry) {
+          missing.add(label + ' · 云端没有原件，请在原设备上传缺失资源')
+          return value
+        }
         if (done.has(value)) { reused++; return done.get(value)! }
         const mime = driveExtensions[ext] ?? 'application/octet-stream'
-        const path = await storage.materialize({ ...entry, sha256, mime }, kind, ext)
+        let path: string
+        try { path = await storage.materialize({ ...entry, sha256, mime }, kind, ext) }
+        catch (error) { failed(label, error); return value }
+        consecutiveFailures = 0
         done.set(value, path)
         transferred++
         return path
       })
-      progress({ message: '资源检查完成', completed, total })
+      progress({ message: consecutiveFailures >= 3 ? '传输已暂停' : '资源检查完成', completed, total })
       if (action === 'download') {
         const resolved = new Set(done.values())
         for (const item of [...data.snapshot.tracks, ...data.snapshot.imageLibrary.assets]) {
           if (resolved.has(item.path)) item.missing = false
         }
       }
-      return { ...data, transferred, reused, missing: [...missing] }
+      return { ...data, transferred, reused, covers, missing: [...missing] }
     }),
   }
   return { ...operations, exclusive, reset: () => { pending = undefined } }

@@ -5,13 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { registerGoogleDriveBackup } from '../../electron/main/googleDriveBackup'
+import { followCoverMoves } from '../countdowns/normalize'
 import { createDefaultSnapshot } from '../shared/defaults'
 import type { DriveData, DrivePublishGuard, MediaResult } from '../shared/driveBackup'
 import { gunzipSync } from 'node:zlib'
 import { createAndroidDriveBackup } from '../platform/androidDriveBackup'
 
 const native = vi.hoisted(() => ({
-  latest: vi.fn(), status: vi.fn(), inspect: vi.fn(), upload: vi.fn(), removeSave: vi.fn(), stage: vi.fn(), discard: vi.fn(),
+  objects: vi.fn(), latest: vi.fn(), status: vi.fn(), inspect: vi.fn(), upload: vi.fn(), removeSave: vi.fn(), stage: vi.fn(), discard: vi.fn(),
 }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { convertFileSrc: (uri: string) => uri }, registerPlugin: () => native }))
 
@@ -146,8 +147,17 @@ it('publishes a single compressed save separately from batched media and guards 
     const drive = setupDrive()
     registerGoogleDriveBackup()
 
+    const oldCover = join(directory, 'old', 'test.png')
+    snapshot.countdowns = [{
+      id: 'event', title: '旅行', targetDate: '2027-01-01', category: 'travel', note: '保留正文',
+      targetTime: '10:00', precise: false, repeat: 'none', mode: 'auto', includeStartDay: false, accent: 'neutral',
+      coverImagePath: oldCover, pinned: false, ...dates,
+    }]
+    const moved = followCoverMoves(snapshot.countdowns, [{ ...snapshot.imageLibrary.assets[0], path: oldCover }], snapshot.imageLibrary.assets)
+    expect(moved[0].coverImagePath).toBe(image)
     const first = await call('prepare') as { token: string; missing: string[] }
     expect(first.missing).toEqual([])
+    expect(first).toMatchObject({ covers: [{ id: 'event', path: oldCover, title: '任务箱 → 倒数日「旅行」的背景图片' }] })
     const guard = { accountId: 'account-id', head: null }
     const invoke = async (key: string, ...args: unknown[]) => Reflect.apply(mock.handlers.get('drive:' + key)!, undefined, [{ sender: { isDestroyed: () => true } }, ...args])
     const local = { snapshot, whiteNoise: [] }
@@ -155,6 +165,9 @@ it('publishes a single compressed save separately from batched media and guards 
     const { id } = await call('upload', first.token, guard) as { id: string }
     expect(drive.saved.size).toBe(1)
     const json = gunzipSync(drive.saves()[0].bytes).toString()
+    expect(JSON.parse(json).snapshot.countdowns[0]).toMatchObject({ note: '保留正文', coverImagePath: '' })
+    expect(snapshot.countdowns[0].coverImagePath).toBe(oldCover)
+    snapshot.countdowns = moved
     expect(json).not.toContain('base64')
     expect(json).not.toContain('test.mp3')
     expect(json).toContain('sylunae-drive:note:' + hash(Buffer.from('original image')) + '.png')
@@ -192,7 +205,7 @@ it('publishes a single compressed save separately from batched media and guards 
     expect(pending.snapshot.imageLibrary.assets[0].missing).toBe(true)
     expect((await invoke('download', 'phone', local)).snapshot.tracks[0].path).toBe(audio)
     const media = (action: string, group: string, value: DriveData) => invoke('media', action, { group, local: value }) as Promise<MediaResult>
-    expect((await media('download', 'notes', pending)).missing).toEqual(['来自手机'])
+    expect((await media('download', 'notes', pending)).missing).toEqual([expect.stringContaining('来自手机 · 云端没有原件')])
     expect((await media('upload', 'notes', local)).transferred).toBe(1)
     expect((await media('upload', 'all', local)).transferred).toBe(1)
     expect((await media('upload', 'all', local)).transferred).toBe(0)
@@ -218,7 +231,7 @@ it('publishes a single compressed save separately from batched media and guards 
     await expect(invoke('upload', failed.token, { ...guard, head: second.id })).rejects.toThrow('HTTP 403')
     expect(await call('latest')).toMatchObject({ id: second.id })
     await rm(audio)
-    expect((await invoke('prepare', snapshot)).missing).toContain('歌曲 · 文件不存在，请重新定位')
+    expect((await invoke('prepare', snapshot)).missing).toEqual([expect.stringContaining('音乐箱 → 歌曲 · ' + audio + ' · 原位置找不到文件')])
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
@@ -239,7 +252,7 @@ it.each([false, true])('checks OneDrive attribute changes against the bytes (mod
     expect(mock.reads).toBe(3)
     if (mutate) {
       expect(result.missing[0]).toContain('读取期间文件已变化')
-      expect(result.uploadBytes).toBe(0)
+      expect(result.uploadBytes).toBeGreaterThan(0)
     } else {
       expect(result.missing).toEqual([])
       expect(result.uploadBytes).toBeGreaterThan(0)
@@ -248,4 +261,47 @@ it.each([false, true])('checks OneDrive attribute changes against the bytes (mod
     mock.cloudPath = ''
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+it('can publish and restore records even when files, embedded assets and the alarm are unavailable', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'drive-unavailable-'))
+  mock.directory = directory
+  try {
+    const snapshot = createDefaultSnapshot()
+    const dates = { createdAt: snapshot.settings.updatedAt, updatedAt: snapshot.settings.updatedAt }
+    snapshot.settings.pomodoroAlarmPath = join(directory, 'absent.wav')
+    snapshot.tracks = [{ ...dates, id: 'song', path: join(directory, 'missing.mp3'), title: '歌曲', cover: '', artist: '', album: '', albumArtist: '', albumId: null, duration: 1, missing: true }]
+    snapshot.notes = [{ ...dates, id: 'note', title: '笔记', folderId: null, tags: [], pinned: false, deletedAt: null,
+      content: { type: 'doc', content: [
+        { type: 'paragraph', content: [{ type: 'text', text: '保留文字' }] },
+        { type: 'image', attrs: { src: 'blob:unreadable', caption: '保留图注' } },
+      ] } }]
+    snapshot.collectionExtras.stickerPacks = [{ id: 'pack', name: '贴纸', stickers: [{ id: 's', name: '失效', fileName: 'a.png', src: 'blob:gone' }] }]
+    const source = JSON.stringify(snapshot)
+    mock.load.mockReturnValue(snapshot)
+    const drive = setupDrive()
+    registerGoogleDriveBackup()
+    const plan = await call('prepare') as { missing: string[]; token: string }
+    expect(plan.missing).toHaveLength(4)
+    expect(JSON.stringify(snapshot)).toBe(source)
+    const { id } = await call('upload', plan.token, { accountId: 'account-id', head: null }) as { id: string }
+    const text = gunzipSync(drive.saves()[0].bytes).toString()
+    expect(text).not.toContain('missing.mp3')
+    expect(text).not.toContain('blob:')
+    const empty = { snapshot: createDefaultSnapshot(), whiteNoise: [] }
+    const restored = await Reflect.apply(mock.handlers.get('drive:download')!, undefined, [{ sender: { isDestroyed: () => true } }, id, empty]) as DriveData
+    expect(restored.snapshot.tracks[0]).toMatchObject({ title: '歌曲', missing: true })
+    expect(restored.snapshot.notes[0].content.content?.[0].content?.[0].text).toBe('保留文字')
+    expect(restored.snapshot.notes[0].content.content?.[1].attrs).toMatchObject({ caption: '保留图注', src: expect.stringMatching(/^sylunae-drive:note:[a-f0-9]{64}\.missing$/) })
+    expect(restored.snapshot.collectionExtras.stickerPacks[0].stickers[0].src).toContain('.missing')
+    native.latest.mockResolvedValue({ id, uri: 'capacitor://' + id })
+    const phone = createAndroidDriveBackup(vi.fn())
+    const onPhone = await phone.download(id, () => {}, empty)
+    expect(onPhone.snapshot.notes).toEqual(restored.snapshot.notes)
+    expect(onPhone.snapshot.tracks[0].missing).toBe(true)
+    native.objects.mockResolvedValue({ files: [] })
+    expect((await phone.media('download', 'all', onPhone, () => {})).transferred).toBe(0)
+    mock.load.mockReturnValue(restored.snapshot)
+    expect(await call('prepare')).toMatchObject({ missing: [] })
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })

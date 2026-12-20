@@ -1,3 +1,4 @@
+import { unavailableMediaRef } from '../shared/driveBackup'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { CloudRain, Coffee, Download, Droplets, Flame, Headphones, LoaderCircle, Moon, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, TrainFront, Trees, Volume2, Waves, Wind } from 'lucide-react'
 import { Button } from '../components/ui/button'
@@ -121,6 +122,7 @@ export function WhiteNoisePage({ onNowPlayingChange }: { onNowPlayingChange: (it
   }
 
   const playItem = async (item: ResourceItem) => {
+    if (unavailableMediaRef.test(item.localPath ?? '')) return setError('原设备缺少音频，请重新添加白噪音。')
     if (item.localPath?.startsWith('sylunae-drive:')) return setError('音频未下载，请在数据与备份中下载自定义白噪音。')
     audioRef.current?.pause()
     setError('')

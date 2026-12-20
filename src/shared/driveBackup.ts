@@ -8,6 +8,8 @@ export const driveSectionKeys = [...snapshotSectionKeys, 'customWhiteNoise'] as 
 const requiredDriveSections = driveSectionKeys.filter((key) => key !== 'collectionExtras')
 export const driveHash = /^[a-f0-9]{64}$/
 export const driveFileId = /^[A-Za-z0-9_-]{1,256}$/
+// Reserve .missing in the existing portable format so older readers can still open the archive.
+export const unavailableMediaRef = /^sylunae-drive:(path|inline|note):[a-f0-9]{64}\.missing$/
 export const driveMediaRef = /^sylunae-drive:(path|inline|note):([a-f0-9]{64})(\.[a-z0-9]{1,10})?$/
 
 export const driveObjectSchema = z.object({
@@ -52,7 +54,8 @@ export type DriveRestorePlan = DriveBackupInfo
 export const mediaGroups = { all: '全部资源', notes: '笔记附件', images: '精选图片', music: '音乐与封面', stickers: '表情包', noise: '自定义白噪音', other: '壁纸、铃声等' }
 export type MediaGroup = keyof typeof mediaGroups
 export type DriveData = { snapshot: AppSnapshot; whiteNoise: DriveWhiteNoise }
-export type MediaResult = DriveData & { transferred: number; reused: number; missing: string[] }
+export type CoverIssue = { id: string; title: string; path: string; reason: string }
+export type MediaResult = DriveData & { covers?: CoverIssue[]; transferred: number; reused: number; missing: string[] }
 export type DriveRestoredObject = { file: string; reused: boolean }
 export const drivePublishGuard = z.object({ accountId: z.string().min(1), head: z.string().regex(driveFileId).nullable() })
 export type DrivePublishGuard = z.infer<typeof drivePublishGuard>
@@ -60,12 +63,13 @@ export const driveHeadChanged = '云端存档已变化，请重新核对后操�
 export type DriveUploadPlan = DriveManifest['counts'] & {
   token: string
   account: DriveAccount
+  covers?: CoverIssue[]
   uploadBytes: number
   missing: string[]
 }
 
 export type DriveMediaKind = 'path' | 'inline' | 'note'
-export type DriveMediaTransform = (source: string, kind: DriveMediaKind, label: string, group?: MediaGroup) => Promise<string>
+export type DriveMediaTransform = (source: string, kind: DriveMediaKind, label: string, group?: MediaGroup, countdownId?: string) => Promise<string>
 
 export const customWhiteNoiseSchema = z.array(z.object({
   id: z.string().min(1),
@@ -126,18 +130,18 @@ export async function mapDriveSnapshotMedia(snapshot: AppSnapshot, map: DriveMed
     ...snapshot,
     settings: {
       ...settings,
-      pomodoroAlarmPath: await path(settings.pomodoroAlarmPath, '番茄钟铃声'),
+      pomodoroAlarmPath: await path(settings.pomodoroAlarmPath, '设置 → 番茄钟提示音'),
       homeWallpaper: await inline(settings.homeWallpaper, '首页壁纸'),
       homeWallpapers: await mapItems(settings.homeWallpapers, async (item) => ({
-        ...item, image: await inline(item.image, item.title || '首页壁纸'),
+        ...item, image: await inline(item.image, '首页 → 壁纸「' + (item.title || '未命名') + '」'),
       })),
       deskCompanion: {
         ...companion,
         characters: await mapItems(companion.characters, async (character) => ({
           ...character,
-          image: await inline(character.image, character.name),
-          pressSound: await inline(character.pressSound, `${character.name}按下音效`),
-          releaseSound: await inline(character.releaseSound, `${character.name}松开音效`),
+          image: await inline(character.image, '桌面小伙伴 → ' + character.name + '的图片'),
+          pressSound: await inline(character.pressSound, `桌面小伙伴 → ${character.name}按下音效`),
+          releaseSound: await inline(character.releaseSound, `桌面小伙伴 → ${character.name}松开音效`),
         })),
       },
     },
@@ -154,7 +158,7 @@ export async function mapDriveSnapshotMedia(snapshot: AppSnapshot, map: DriveMed
       stickerPacks: await mapItems(snapshot.collectionExtras.stickerPacks, async (pack) => ({
         ...pack,
         stickers: await mapItems(pack.stickers, async (sticker) => ({
-          ...sticker, src: await map(sticker.src, 'note', sticker.name || sticker.fileName, 'stickers'),
+          ...sticker, src: await map(sticker.src, 'note', pack.name + ' → ' + (sticker.name || sticker.fileName), 'stickers'),
         })),
       })),
     },
@@ -162,7 +166,7 @@ export async function mapDriveSnapshotMedia(snapshot: AppSnapshot, map: DriveMed
       ...snapshot.imageLibrary,
       assets: await mapItems(snapshot.imageLibrary.assets, async (asset) => ({ ...asset, path: await path(asset.path, asset.name, 'images') })),
     },
-    countdowns: await mapItems(snapshot.countdowns, async (item) => ({ ...item, coverImagePath: await path(item.coverImagePath, `${item.title}背景`) })),
+    countdowns: await mapItems(snapshot.countdowns, async (item) => ({ ...item, coverImagePath: item.coverImagePath && await map(item.coverImagePath, 'path', `任务箱 → 倒数日「${item.title}」的背景图片`, 'other', item.id) })),
     launcherLinks: await mapItems(snapshot.launcherLinks, async (item) => ({
       ...item, faviconUrl: item.faviconUrl && await inline(item.faviconUrl, `${item.title}图标`),
     })),

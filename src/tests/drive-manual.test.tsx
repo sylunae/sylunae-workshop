@@ -82,3 +82,43 @@ it.each(['light', 'dark'])('requires explicit actions, keeps rollback after medi
   await waitFor(() => expect(upload).toHaveBeenCalledWith('token', expect.any(Function), { accountId: 'a', head: 'save' }))
 })
 
+
+it.each(['repair', 'skip', 'mixed'])('explains a moved background and waits for a decision (%s)', async choice => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const original = createDefaultSnapshot()
+  const path = 'C:/old/flower.avif'
+  const next = 'C:/new/flower.avif'
+  original.countdowns = [{ id: 'event', title: '旅行', coverImagePath: path } as typeof original.countdowns[number]]
+  original.imageLibrary.assets = [{ id: 'image', name: 'flower.avif', path: next } as typeof original.imageLibrary.assets[number]]
+  const save = vi.fn(async () => {})
+  const upload = vi.fn()
+  const account = { id: 'me', label: 'me' }
+  const api = {
+    status: async () => ({ configured: true, connected: true, account }), hasRollback: async () => false,
+    latest: async () => null, upload,
+    prepare: async () => ({
+      account, token: 'token', uploadBytes: 12, notes: 0, tracks: 0, images: 1, missing: choice === 'mixed' ? ['音乐箱 → 旧歌 · 文件缺失'] : [],
+      covers: [{ id: 'event', title: '任务箱 → 倒数日「旅行」的背景图片', path, reason: '文件不存在' }],
+    }),
+  } as unknown as DriveBackupAPI
+  window.sylunae = {
+    system: {}, resources: { list: async () => ({ items: [] }) }, storage: { load: async () => original, save },
+  } as unknown as SylunaeAPI
+  render(<AppStoreProvider><GoogleDriveBackupSettings api={api} /></AppStoreProvider>)
+  fireEvent.click(await screen.findByText('覆盖云端存档'))
+  await screen.findByText('任务箱 → 倒数日「旅行」的背景图片')
+  expect(screen.getByText(/原位置/).textContent).toContain(path)
+  expect(screen.getByText(/图库中有同名图片/).textContent).toContain(next)
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  if (choice === 'repair') {
+    fireEvent.click(screen.getByText('改用这张图库图片'))
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      countdowns: [expect.objectContaining({ id: 'event', coverImagePath: next })],
+    })))
+  } else {
+    fireEvent.click(screen.getByText(choice === 'mixed' ? '跳过缺失文件，继续备份' : '跳过缺失背景，继续备份'))
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('本机不变')
+    expect(save).not.toHaveBeenCalled()
+  }
+  expect(upload).not.toHaveBeenCalled()
+})

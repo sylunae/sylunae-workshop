@@ -82,7 +82,11 @@ it('imports legacy desktop data first, resolves media separately and publishes a
     if (entry.id === music.id) throw new Error('摘要校验失败')
     return { uri: uri(entry.id) }
   })
-  await expect(backup.media('download', 'music', pending, () => {})).rejects.toThrow('摘要校验失败')
+  const partial = await backup.media('download', 'music', pending, () => {})
+  expect(partial.missing).toEqual([expect.stringContaining('摘要校验失败')])
+  expect(partial.snapshot.tracks[0].path).toBe(musicRef)
+  expect(partial.snapshot.tracks[0].cover).toContain('/_capacitor_file_/drive-media/')
+  expect(partial.transferred).toBe(1)
   expect(storage).not.toHaveBeenCalled()
 
   // Re-upload on Android using the media restored from the desktop fixture.

@@ -2344,6 +2344,11 @@ input[type='range'] { height: 3px; accent-color: var(--brand); }
 .backup-preview { display: block; margin-bottom: 10px; white-space: pre-line; color: var(--text); }
 .settings-pane.google-drive-settings { min-height: 0; margin-top: 16px; }
 .google-drive-settings .settings-actions { flex-wrap: wrap; }
+.google-drive-settings .notice { font-size: 14px; line-height: 1.6; }
+.google-drive-settings .drive-warning { background: var(--accent-soft); color: var(--text); }
+.drive-cover-issue { margin-block: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+.drive-cover-issue p { margin-block: 6px; }
+.drive-cover-issue .settings-actions { margin: 12px 0 0; }
 .google-drive-missing { max-height: 180px; overflow: auto; overflow-wrap: anywhere; padding-inline-start: 24px; list-style: disc; }
 
 @media (max-width: 1080px) {

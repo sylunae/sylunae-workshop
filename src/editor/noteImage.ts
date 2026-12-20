@@ -1,3 +1,4 @@
+import { unavailableMediaRef } from '../shared/driveBackup'
 import { acquireNoteImageUrl, createImageExternalizer, noteAssetPrefix, storeNoteImage } from '../data/noteAssets'
 import { mergeAttributes } from '@tiptap/core'
 import Image from '@tiptap/extension-image'
@@ -59,7 +60,6 @@ export const NoteImage = Image.extend({
       const caption = document.createElement('figcaption')
       const pending = document.createElement('span')
       pending.className = 'note-image-pending'
-      pending.textContent = '此图片未下载 · 在设置 → 数据与备份 → 笔记附件中下载'
       pending.contentEditable = 'false'
       figure.append(image)
       const render = () => {
@@ -74,6 +74,9 @@ export const NoteImage = Image.extend({
         else { delete figure.dataset.caption; caption.remove() }
         const show = (url: string) => { if (!destroyed && generation === version) image.src = url }
         if (source.startsWith('sylunae-drive:note:')) {
+          pending.textContent = unavailableMediaRef.test(source)
+            ? '原设备缺少此图片，请重新插入原图'
+            : '此图片未下载 · 在设置 → 数据与备份 → 笔记附件中下载'
           image.removeAttribute('src')
           image.replaceWith(pending)
           return
