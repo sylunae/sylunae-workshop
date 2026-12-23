@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppStoreProvider, useAppStore } from '../app/AppStore'
 import { TasksPage, type TaskView } from '../pages/TasksPage'
 import { createDefaultSnapshot } from '../shared/defaults'
 import type { QuickTodo, RecurringTodo } from '../shared/types'
-import { localDateKey } from '../todos/recurring'
 
 const storage = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn() }))
 vi.mock('../data/repository', () => ({ repository: storage }))
@@ -14,14 +13,14 @@ vi.mock('canvas-confetti', () => ({ default: { create: () => vi.fn() } }))
 
 const timestamp = new Date().toISOString()
 const base: QuickTodo = { id: 'medium', title: '普通事项', priority: 'medium', dueDate: '', completed: false, completedAt: null, createdAt: timestamp, updatedAt: timestamp }
-const routine: RecurringTodo = { id: 'routine', title: '每日拉伸', priority: 'low', frequency: 'daily', startDate: localDateKey(), paused: false, createdAt: timestamp, updatedAt: timestamp }
+const routine: RecurringTodo = { id: 'routine', title: '每日拉伸', priority: 'low', frequency: 'daily', startDate: '2020-01-01', paused: false, createdAt: timestamp, updatedAt: timestamp }
 let store: ReturnType<typeof useAppStore>
 function TestPage({ view = 'todos' }: { view?: TaskView }) { store = useAppStore(); return <TasksPage view={view} onViewChange={() => undefined} /> }
 
 async function open() {
   const snapshot = createDefaultSnapshot()
   snapshot.todos = [base, { ...base, id: 'high', title: '重要事项', priority: 'high' }, { ...base, id: 'low', title: '稍后处理', priority: 'low' }, { ...base, id: 'done', title: '已经完成', priority: 'high', completed: true, completedAt: timestamp }]
-  snapshot.recurringTodos = [routine, { ...routine, id: 'routine-high', title: '每日阅读', priority: 'high' }]
+  snapshot.recurringTodos = [routine]
   storage.load.mockResolvedValue(snapshot)
   let rendered!: ReturnType<typeof render>
   await act(async () => { rendered = render(<AppStoreProvider><TestPage /></AppStoreProvider>) })
@@ -72,39 +71,24 @@ describe('todo priority controls', () => {
     expect(storage.save).toHaveBeenLastCalledWith({ todos: store.snapshot!.todos })
   })
 
-  it('supports routines in both views, keeps completions last, and preserves recurrence settings', async () => {
+  it('keeps legacy routines out of quick todos without erasing them', async () => {
     await open()
-    const titles = () => [...document.querySelectorAll('.routine-list .todo-title')].map((node) => node.textContent)
-    expect(titles()).toEqual(['每日阅读', '每日拉伸'])
-    fireEvent.click(screen.getByRole('button', { name: '每日阅读：高优先级，点击切换为低优先级' }))
-    expect(titles()).toEqual(['每日阅读', '每日拉伸'])
-    expect(store.snapshot!.recurringTodos[1]).toMatchObject({ priority: 'low', frequency: 'daily', startDate: routine.startDate })
-    fireEvent.click(screen.getAllByRole('button', { name: '完成例行待办' })[0])
-    expect(titles()).toEqual(['每日拉伸', '每日阅读'])
-    fireEvent.click(screen.getByRole('button', { name: '全部例行' }))
-    fireEvent.click(screen.getByRole('button', { name: '每日阅读：低优先级，点击切换为中优先级' }))
-    expect(store.snapshot!.recurringTodos[1].priority).toBe('medium')
-    await act(async () => { await store.flush() })
-    expect(storage.save).toHaveBeenLastCalledWith({ recurringTodos: store.snapshot!.recurringTodos, todoCompletionRecords: store.snapshot!.todoCompletionRecords })
+    expect(screen.queryByText(routine.title)).toBeNull()
+    expect(screen.queryByText('清单复盘')).toBeNull()
+    expect(store.snapshot!.recurringTodos[0]).toEqual(routine)
   })
 
   it('applies the latest priorities after leaving and reentering the page', async () => {
     const rendered = await open()
     const quickTitles = () => [...document.querySelectorAll<HTMLInputElement>('.quick-list .todo-copy input')].map((input) => input.value)
-    const routineTitles = () => [...document.querySelectorAll('.routine-list .todo-title')].map((node) => node.textContent)
     fireEvent.click(screen.getByRole('button', { name: '重要事项：高优先级，点击切换为低优先级' }))
-    fireEvent.click(screen.getByRole('button', { name: '每日阅读：高优先级，点击切换为低优先级' }))
-    // Other edits and switching routine filters must not apply the new priority order.
     const titleInput = screen.getByDisplayValue('普通事项')
     fireEvent.change(titleInput, { target: { value: '普通事项已编辑' } })
     fireEvent.blur(titleInput)
-    fireEvent.click(screen.getByRole('button', { name: '全部例行' }))
     expect(quickTitles()).toEqual(['重要事项', '普通事项已编辑', '稍后处理', '已经完成'])
-    expect(routineTitles()).toEqual(['每日阅读', '每日拉伸'])
     rendered.rerender(<AppStoreProvider><TestPage view="goals" /></AppStoreProvider>)
     rendered.rerender(<AppStoreProvider><TestPage view="todos" /></AppStoreProvider>)
     expect(quickTitles()).toEqual(['普通事项已编辑', '重要事项', '稍后处理', '已经完成'])
-    expect(routineTitles()).toEqual(['每日拉伸', '每日阅读'])
     expect(storage.load).toHaveBeenCalledOnce()
   })
 
@@ -117,25 +101,5 @@ describe('todo priority controls', () => {
     fireEvent.click(screen.getByRole('button', { name: '撤销' }))
     expect(store.snapshot!.todos.find((item) => item.id === base.id)).toEqual(base)
     expect(screen.queryByRole('button', { name: '撤销' })).toBeNull()
-  })
-
-  it('keeps routine history until deletion is confirmed', async () => {
-    await open()
-    const row = screen.getByText(routine.title).closest<HTMLElement>('.todo-row')!
-    fireEvent.click(within(row).getByRole('button', { name: '完成例行待办' }))
-    fireEvent.click(within(row).getByRole('button', { name: '编辑例行待办' }))
-    const editDialog = screen.getByRole('dialog')
-    const requestDelete = () => fireEvent.click(within(editDialog).getByRole('button', { name: '删除' }))
-    requestDelete()
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '取消' }))
-    expect(store.snapshot!.recurringTodos.some((item) => item.id === routine.id)).toBe(true)
-    expect(store.snapshot!.todoCompletionRecords).toHaveLength(1)
-    requestDelete()
-    await act(async () => {
-      fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '删除例行待办' }))
-    })
-    expect(store.snapshot!.recurringTodos.some((item) => item.id === routine.id)).toBe(false)
-    expect(store.snapshot!.todoCompletionRecords).toHaveLength(0)
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })

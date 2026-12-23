@@ -30,7 +30,6 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -62,16 +61,15 @@ const tempoAnalyzerUrl = "https://tuanziai.com/audio-tools/tempo-analyze";
 const toolCategories = ["文本与语言", "日常助手", "媒体与文件"] as const;
 
 const toolCards = [
-  { id: "image-search", category: "媒体与文件", title: "以图找图", description: "提供一张图片，在本地文件夹中查找像素相似的图片。", icon: Search, accent: "green" },
-  { id: "translation", category: "文本与语言", title: "翻译", description: "自动识别语言，翻译并保存常用译文。", icon: Languages, accent: "blue" },
-  { id: "music-toolbox", category: "媒体与文件", title: "音乐工具箱", description: "在工坊内使用团子 AI 的节拍分析与校准工具。", icon: Music, accent: "blue" },
-  { id: "conversion", category: "媒体与文件", title: "格式转换", description: "识别图片、视频、音频与文档格式，批量转换或提取音轨。", icon: ArrowLeftRight, accent: "blue" },
-  { id: "birthdays", category: "日常助手", title: "生日通知", description: "记住重要的日子，提前送来生日提醒与祝福。", icon: Cake, accent: "rose" },
+  { id: "image-search", category: "媒体与文件", title: "以图找图", icon: Search, accent: "green" },
+  { id: "translation", category: "文本与语言", title: "翻译", icon: Languages, accent: "blue" },
+  { id: "music-toolbox", category: "媒体与文件", title: "音乐工具箱", icon: Music, accent: "blue" },
+  { id: "conversion", category: "媒体与文件", title: "格式转换", icon: ArrowLeftRight, accent: "blue" },
+  { id: "birthdays", category: "日常助手", title: "生日通知", icon: Cake, accent: "rose" },
   {
     id: "clipboard",
     category: "文本与语言",
     title: "剪贴板",
-    description: "保存常用文本、代码、颜文字和 Prompt，需要时一键复制。",
     icon: Clipboard,
     accent: "lilac",
   },
@@ -79,7 +77,6 @@ const toolCards = [
     id: "launcher",
     category: "日常助手",
     title: "链接启动器",
-    description: "集中常用网站和页面，让重要链接不再散落各处。",
     icon: Link2,
     accent: "blue",
   },
@@ -87,7 +84,6 @@ const toolCards = [
     id: "image",
     category: "媒体与文件",
     title: "图片处理",
-    description: "裁剪、旋转图片，批量转换格式与压缩。",
     icon: FileImage,
     accent: "green",
   },
@@ -95,7 +91,6 @@ const toolCards = [
     id: "audio",
     category: "媒体与文件",
     title: "音频剪辑器",
-    description: "裁剪音频片段，调整音量与淡入淡出，并在本地导出 WAV。",
     icon: AudioLines,
     accent: "rose",
   },
@@ -103,7 +98,6 @@ const toolCards = [
   id: Exclude<ToolView, "home">;
   category: (typeof toolCategories)[number];
   title: string;
-  description: string;
   icon: typeof Music;
   accent: string;
 }[];
@@ -122,20 +116,10 @@ export function ToolsPage({
   const showMusicToolbox = view === "music-toolbox";
   return (
     <section ref={pageRef} className={showMusicToolbox ? "page tools-page music-toolbox-page" : "page tools-page"}>
-      <header className="page-header">
-        <div>
-          <span className="eyebrow">UTILITY BOX</span>
-          <h1>{view === "translation" ? "翻译" : showMusicToolbox ? "音乐工具箱" : "工具箱"}</h1>
-          <p>
-            {view === "home" ? (
-              "轻量、顺手，并且只在需要时出现"
-            ) : (
-              <WorkspaceLink className="back-link" href={workspaceHref("tools", "home")} onNavigate={() => onViewChange("home")}>
-                ← 返回全部工具
-              </WorkspaceLink>
-            )}
-          </p>
-        </div>
+      {view !== "home" && <header className="page-header">
+        <Button asChild variant="outline">
+          <WorkspaceLink href={workspaceHref("tools", "home")} onNavigate={() => onViewChange("home")}>← 返回全部工具</WorkspaceLink>
+        </Button>
         {showMusicToolbox && (
           <Button
             variant="outline"
@@ -148,14 +132,14 @@ export function ToolsPage({
             在浏览器中打开
           </Button>
         )}
-      </header>
+      </header>}
       {view === "home" && (
         <div className="tool-categories">
           {toolCategories.map((category) => (
             <section key={category} className="tool-category">
               <h2>{category}</h2>
               <div className="tool-card-grid">
-                {toolCards.filter((tool) => tool.category === category).map(({ id, title, description, icon: Icon, accent }) => (
+                {toolCards.filter((tool) => tool.category === category).map(({ id, title, icon: Icon, accent }) => (
                   <WorkspaceLink
                     key={id}
                     className="tool-entry-card"
@@ -166,7 +150,6 @@ export function ToolsPage({
                       <Icon size={23} />
                     </span>
                     <strong>{title}</strong>
-                    <p>{description}</p>
                   </WorkspaceLink>
                 ))}
               </div>
@@ -180,18 +163,14 @@ export function ToolsPage({
       {view === "image" && <ImageProcessor />}
       {view === "image-search" && <ImageSearchTool />}
       {view === "audio" && <AudioEditor />}
-      {showMusicToolbox && (
-        isAndroid ? (
-          <p>在浏览器中打开团子 AI，使用节拍分析与校准工具。</p>
-        ) : (
-          <iframe
-            className="music-toolbox-frame"
-            title="团子 AI 节拍分析校准"
-            src={tempoAnalyzerUrl}
-            sandbox="allow-scripts allow-same-origin allow-downloads"
-            referrerPolicy="no-referrer"
-          />
-        )
+      {showMusicToolbox && !isAndroid && (
+        <iframe
+          className="music-toolbox-frame"
+          title="团子 AI 节拍分析校准"
+          src={tempoAnalyzerUrl}
+          sandbox="allow-scripts allow-same-origin allow-downloads"
+          referrerPolicy="no-referrer"
+        />
       )}
       {view === "conversion" && <FormatConverter />}
       {view === "birthdays" && <BirthdayTool />}
@@ -252,14 +231,11 @@ function ClipboardTool() {
   };
   return (
     <div className="tool-workspace">
-      <div className="panel-heading">
-        <h2>剪贴板</h2>
-      </div>
       <QuickSnippetComposer onSave={quickSave} />
       <div className="toolbar snippet-toolbar">
         <label className="search-box">
           <Search size={16} />
-          <Input
+          <Input className="inline-input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             aria-label="搜索剪贴内容"
@@ -290,7 +266,7 @@ function ClipboardTool() {
         ))}
       </div>
       {!visible.length && query && (
-        <ToolEmpty icon={<Clipboard />} text="没有匹配的剪贴内容" hint="" />
+        <ToolEmpty icon={<Clipboard />} text="没有匹配的剪贴内容" />
       )}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
@@ -384,7 +360,7 @@ function SnippetCard({
     <article className="snippet-card">
       <div className="snippet-card-header">
         <Input
-          className="snippet-title-input"
+          className="inline-input snippet-title-input"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           onBlur={save}
@@ -410,7 +386,7 @@ function SnippetCard({
       />
       <Button
         variant="outline"
-        className="button secondary self-start"
+        className="button self-start"
         onClick={() => void onCopy({ ...item, content })}
       >
         {copied ? <Check size={16} /> : <Copy size={16} />}
@@ -449,17 +425,13 @@ function LauncherTool() {
   return (
     <div className="tool-workspace">
       <div className="panel-heading">
-        <div>
-          <h2>链接启动器</h2>
-          <p>把常去的地方放在触手可及的位置</p>
-        </div>
-        <Button className="button primary" onClick={() => setCreating(true)}>
+        <Button className="button" onClick={() => setCreating(true)}>
           <Plus size={17} />
           添加链接
         </Button>
       </div>
       <Tabs value={view} onValueChange={(value) => setView(value as "active" | "archived")} className="launcher-view-tabs">
-        <TabsList>
+        <TabsList aria-label="链接状态">
           <TabsTrigger value="active"><Link2 size={15} />常用 <span>{activeLinks.length}</span></TabsTrigger>
           <TabsTrigger value="archived"><Archive size={15} />归档 <span>{archivedLinks.length}</span></TabsTrigger>
         </TabsList>
@@ -496,7 +468,7 @@ function LauncherTool() {
                 </div>
                 <ExternalLink size={16} />
               </div>
-              <p className={link.description ? "private-launcher-description" : undefined}>{link.description || "未添加说明"}</p>
+              {link.description && <p className="private-launcher-description">{link.description}</p>}
               <div className="launcher-actions">
                 <div className="launcher-actions-primary">
                   <Button
@@ -542,7 +514,7 @@ function LauncherTool() {
           );
         })}
       </div>
-      {!visibleLinks.length && <ToolEmpty icon={view === "active" ? <Link2 /> : <Archive />} text={view === "active" ? "添加一个常用链接，下一次打开会更快" : "归档链接会安静地保留在这里"} />}
+      {!visibleLinks.length && <ToolEmpty icon={view === "active" ? <Link2 /> : <Archive />} text={view === "active" ? "暂无链接" : "暂无归档"} />}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
@@ -633,14 +605,11 @@ function LinkDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="modal-card">
+      <DialogContent aria-describedby={undefined} className="modal-card">
         <DialogHeader className="modal-title">
           <div>
-            <span className="eyebrow">{link ? "EDIT LINK" : "NEW LINK"}</span>
             <DialogTitle>{link ? "编辑链接" : "添加链接"}</DialogTitle>
-            <DialogDescription>
-              会尽可能获取网站图标；获取失败时使用名称首字母。
-            </DialogDescription>
+
           </div>
         </DialogHeader>
         <label>
@@ -649,7 +618,7 @@ function LinkDialog({
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="例如：个人博客"
+            placeholder="链接名称"
           />
         </label>
         <label>
@@ -666,19 +635,19 @@ function LinkDialog({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}
-            placeholder="这个链接是做什么的？"
+            placeholder="链接说明"
           />
         </label>
         <DialogFooter className="modal-actions">
           <Button
             variant="outline"
-            className="button secondary"
+            className="button"
             onClick={onClose}
           >
             取消
           </Button>
           <Button
-            className="button primary"
+            className="button"
             disabled={!title.trim() || !url.trim() || saving}
             onClick={() => void submit()}
           >
@@ -690,16 +659,14 @@ function LinkDialog({
   );
 }
 
-function ToolEmpty({ icon, text, hint = "从右上角的新建按钮开始。" }: {
+function ToolEmpty({ icon, text }: {
   icon: ReactNode;
   text: string;
-  hint?: string;
 }) {
   return (
     <div className="tool-empty">
       {icon}
       <strong>{text}</strong>
-      {hint && <span>{hint}</span>}
     </div>
   );
 }

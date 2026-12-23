@@ -138,7 +138,7 @@ export function PageFind({ content, android, pageKey }: { content: RefObject<HTM
   }, [close, move, open, show])
 
   const controls = open ? <div ref={bar} className="page-find-bar" role="search" aria-label="页内查找" data-page-find-ui data-page-find-bar>
-    <Input ref={input} type="text" aria-label="页内查找" autoComplete="off" spellCheck={false} enterKeyHint="search"
+    <Input className="inline-input" ref={input} type="text" aria-label="页内查找" autoComplete="off" spellCheck={false} enterKeyHint="search"
       placeholder="查找页内文字" value={query} onChange={(event) => setQuery(event.target.value)}
       onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
       onKeyDown={(event) => {

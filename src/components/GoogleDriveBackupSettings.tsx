@@ -206,7 +206,7 @@ export function GoogleDriveBackupSettings({ api }: { api: DriveBackupAPI }) {
   return <section className="settings-pane google-drive-settings">
     <div className="settings-title">
       <span><Cloud aria-hidden="true" size={20} /></span>
-      <div><h3>Google Drive 备份</h3><p>仅手动传输。存档包含正文和文件索引，媒体原件请单独上传。</p></div>
+      <div><h3>Google Drive 备份</h3><p>媒体原件需单独上传。</p></div>
     </div>
     {account && <p className="settings-note">当前账号 · <span className="user-content">{account.label}</span></p>}
     {configured === false && <p className="settings-note">{api.importDevelopmentClient
@@ -227,7 +227,6 @@ export function GoogleDriveBackupSettings({ api }: { api: DriveBackupAPI }) {
     </div>
     {connected && <>
       <h4>媒体资源</h4>
-      <p className="settings-note">选一个分类或全部资源。上传会跳过已有文件，下载只补齐本机缺少的文件。</p>
       <div className="settings-actions">
         <Select value={group} onValueChange={value => { setGroup(value as MediaGroup); setPartial(undefined); setMissing([]); setCovers([]); setMessage(undefined) }} disabled={working}>
           <SelectTrigger aria-label="媒体范围"><SelectValue /></SelectTrigger>

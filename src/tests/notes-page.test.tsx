@@ -42,11 +42,16 @@ function search(value: string) {
   fireEvent.change(screen.getByLabelText('搜索笔记'), { target: { value } })
 }
 
-it('inserts and edits LaTeX from the toolbar and saves the formula with the note', async () => {
+function slash(instance: Editor, query: string) {
+  act(() => { instance.commands.insertContent('/' + query) })
+  fireEvent.keyDown(instance.view.dom, { key: 'Enter' })
+}
+
+it('inserts and edits LaTeX from slash commands and saves the formula with the note', async () => {
   snapshot.notes = [note('math', 'Math')]
   mount()
   const instance = await editor()
-  click('插入或编辑公式')
+  slash(instance, '公式')
   fireEvent.change(screen.getByRole('textbox', { name: 'LaTeX 公式源码' }), { target: { value: 'x^2' } })
   click('插入')
   expect(instance.view.dom.querySelector('[data-note-math="inline"] .katex')).toBeTruthy()
@@ -72,6 +77,11 @@ async function editor() {
 
 beforeEach(() => {
   window.localStorage.clear()
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  if (!Range.prototype.getClientRects) Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+  if (!Range.prototype.getBoundingClientRect) Range.prototype.getBoundingClientRect = () => new DOMRect()
+  vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue([] as unknown as DOMRectList)
+  vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 40, 12, 18))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   snapshot = createDefaultSnapshot()
 })
@@ -126,7 +136,7 @@ it('keeps editing when a search stops matching, and creates a focused note in th
   })
   expect(screen.getByText('没有匹配的笔记')).toBeTruthy()
   expect(screen.getByLabelText('笔记标题')).toBe(title)
-  expect(screen.getByRole('button', { name: '撤销编辑' })).toHaveProperty('disabled', false)
+  expect(instance.can().undo()).toBe(true)
   click('新建笔记')
   await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('笔记标题'))
   expect(screen.getByLabelText('搜索笔记')).toHaveProperty('value', '')
@@ -143,8 +153,7 @@ it('filters unfiled notes, finds bookmark metadata, and reopens a note after und
   ]
   snapshot.folders = [folder]
   mount()
-  click(/^无文件夹/)
-  const list = within(document.querySelector('.note-list-pane') as HTMLElement)
+  const list = within(document.querySelector('.virtual-note-list') as HTMLElement)
   expect(list.queryByText('Filed note')).toBeNull()
   search('mountain routes')
   fireEvent.click(list.getByRole('button', { name: /^Reference/ }))
@@ -162,10 +171,14 @@ it('updates formatting, link, and table controls on editor transactions', async 
   mount()
   const instance = await editor()
   act(() => { instance.commands.setContent('<p><strong>Bold</strong> Plain <a href="https://example.org">Link</a></p>') })
-  act(() => { instance.commands.setTextSelection(2) })
-  expect(screen.getByRole('button', { name: '粗体' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.queryByRole('toolbar')).toBeNull()
+  act(() => {
+    instance.view.dom.focus()
+    instance.commands.setTextSelection({ from: 1, to: 5 })
+  })
+  expect((await screen.findByRole('button', { name: '粗体' })).getAttribute('aria-pressed')).toBe('true')
   act(() => { instance.commands.setTextSelection(13) })
-  expect(screen.getByRole('button', { name: '粗体' }).getAttribute('aria-pressed')).toBe('false')
+  await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull())
   menu('链接操作')
   const open = vi.spyOn(window, 'open').mockImplementation(() => null)
   fireEvent.click(screen.getByRole('menuitem', { name: '打开链接' }))
@@ -180,18 +193,21 @@ it('updates formatting, link, and table controls on editor transactions', async 
   menu('链接操作')
   fireEvent.click(screen.getByRole('menuitem', { name: '移除链接' }))
   expect(instance.getHTML()).not.toContain('<a ')
-  click('插入表格')
+  act(() => { instance.commands.setContent('<p></p>') })
+  slash(instance, 'table')
   menu('表格操作')
   fireEvent.click(screen.getByRole('menuitem', { name: '在下方添加行' }))
   expect(instance.view.dom.querySelectorAll('tr')).toHaveLength(4)
 })
 
 it('keeps the compact browser open while creating, renaming, and deleting a folder', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   snapshot.notes = [note('original', 'Original')]
   mount()
+  await editor()
   click('笔记列表')
   const browser = screen.getByRole('dialog', { name: '笔记列表' })
-  expect(within(browser).getByRole('combobox', { name: '筛选笔记文件夹' }).textContent).toContain('全部笔记')
+  expect(within(browser).getByLabelText('搜索笔记')).toBeTruthy()
   click('新建文件夹')
   const create = screen.getByRole('dialog', { name: '新建文件夹' })
   fireEvent.change(within(create).getByRole('textbox'), { target: { value: 'Ideas' } })
@@ -202,13 +218,61 @@ it('keeps the compact browser open while creating, renaming, and deleting a fold
   const rename = screen.getByRole('dialog', { name: '重命名文件夹' })
   fireEvent.change(within(rename).getByRole('textbox'), { target: { value: 'Drafts' } })
   click('保存')
-  expect(within(browser).getByRole('combobox', { name: '筛选笔记文件夹' }).textContent).toContain('Drafts')
+  expect(within(browser).getByRole('button', { name: 'Drafts' })).toBeTruthy()
   menu('管理文件夹：Drafts')
   fireEvent.click(screen.getByRole('menuitem', { name: '删除文件夹' }))
   click('删除文件夹')
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(within(browser).getByRole('combobox', { name: '筛选笔记文件夹' }).textContent).toContain('无文件夹')
+  expect(within(browser).getByRole('button', { name: '无文件夹' })).toBeTruthy()
   expect(within(browser).getByRole('button', { name: /^Original/ })).toBeTruthy()
+})
+
+it('keeps pinned notes unique, searches collapsed folders and preserves editor history in focus mode', async () => {
+  snapshot.folders = [folder]
+  snapshot.notes = [
+    { ...note('pinned', 'Pinned'), pinned: true },
+    note('hidden', 'Osaka', folder.id),
+  ]
+  mount()
+  const instance = await editor()
+  const directory = within(screen.getByRole('complementary', { name: '笔记目录' }))
+  expect(directory.getAllByRole('button', { name: 'Pinned' })).toHaveLength(1)
+  expect(directory.queryByText('Osaka')).toBeNull()
+  search('Osaka')
+  click('Osaka')
+  search('')
+  const selected = await editor()
+  expect(selected).not.toBe(instance)
+  act(() => { selected.commands.insertContent('Draft') })
+  click('收起目录')
+  expect(screen.queryByLabelText('搜索笔记')).toBeNull()
+  expect(await editor()).toBe(selected)
+  expect(selected.can().undo()).toBe(true)
+  click('展开目录')
+  expect(screen.getByRole('button', { name: 'Osaka' }).getAttribute('aria-current')).toBe('true')
+  click('回收站')
+  click('返回笔记')
+  await waitFor(() => expect(screen.getByLabelText('笔记标题')).toHaveProperty('value', 'Osaka'))
+  expect((await editor()).getText()).toBe('Draft')
+})
+
+it('leaves ordinary slashes intact and supports dismissing or selecting a command', async () => {
+  snapshot.notes = [note('commands', 'Writing')]
+  mount()
+  const instance = await editor()
+  act(() => { instance.commands.insertContent('2026/12/23') })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  act(() => { instance.commands.insertContent(' /') })
+  expect(screen.getByRole('option', { name: '待办列表' })).toBeTruthy()
+  fireEvent.keyDown(instance.view.dom, { key: 'Escape' })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(instance.getText()).toBe('2026/12/23 /')
+  act(() => { instance.commands.setContent('<p>/</p>') })
+  fireEvent.keyDown(instance.view.dom, { key: 'ArrowDown' })
+  expect(screen.getByRole('option', { name: '插入表格' }).getAttribute('aria-selected')).toBe('true')
+  fireEvent.keyDown(instance.view.dom, { key: 'Enter' })
+  expect(instance.view.dom.querySelectorAll('tr')).toHaveLength(3)
+  expect(instance.getText()).not.toContain('/')
 })
 
 it('keeps pending images between text and caption while editing a downloaded note', async () => {

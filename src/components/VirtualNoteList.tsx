@@ -1,16 +1,21 @@
-import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { Pin } from 'lucide-react'
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Note } from '../shared/types'
-import { notePreview } from '../editor/notePreview'
-import { formatDate } from '../utils'
 
-export const VirtualNoteList = memo(function VirtualNoteList({ notes, selectedId, onSelect, resetKey, compact = false, revealId }: {
-  notes: Note[]; selectedId: string | null; onSelect: (id: string) => void; resetKey: string; compact?: boolean; revealId?: string | null
+export type DirectoryRow =
+  | { kind: 'note'; note: Note }
+  | { kind: 'group'; id: string; content: ReactNode }
+
+export const VirtualNoteList = memo(function VirtualNoteList({ rows, selectedId, onSelect, resetKey, revealId }: {
+  rows: DirectoryRow[]
+  selectedId: string | null
+  onSelect: (id: string) => void
+  resetKey: string
+  revealId?: string | null
 }) {
   const viewport = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [height, setHeight] = useState(600)
-  const rowHeight = compact ? 96 : 112
+  const rowHeight = 38
   useEffect(() => {
     const element = viewport.current
     if (!element) return
@@ -19,28 +24,38 @@ export const VirtualNoteList = memo(function VirtualNoteList({ notes, selectedId
     setHeight(element.clientHeight)
     return () => observer.disconnect()
   }, [])
-  useEffect(() => { if (viewport.current) viewport.current.scrollTop = 0; setScrollTop(0) }, [resetKey])
+  useEffect(() => {
+    if (viewport.current) viewport.current.scrollTop = 0
+    setScrollTop(0)
+  }, [resetKey])
+  const lastReveal = useRef<string | null>(null)
   useEffect(() => {
     const element = viewport.current
-    if (!element || !revealId) return
-    const index = notes.findIndex((note) => note.id === revealId)
-    if (index < 0) return
-    const top = index * rowHeight
+    // Expanding a different folder must not scroll the directory back to the editor.
+    if (!revealId) { lastReveal.current = null; return }
+    if (!element || lastReveal.current === revealId) return
+    const revealIndex = rows.findIndex((row) => row.kind === 'note' && row.note.id === revealId)
+    if (revealIndex < 0) return
+    lastReveal.current = revealId
+    const top = revealIndex * rowHeight
     if (top < element.scrollTop || top + rowHeight > element.scrollTop + element.clientHeight) {
       element.scrollTop = top
       setScrollTop(element.scrollTop)
     }
-  }, [notes, revealId, rowHeight])
-  const start = Math.min(Math.max(0, notes.length - 1), Math.max(0, Math.floor(scrollTop / rowHeight) - 6))
-  const end = Math.min(notes.length, start + Math.ceil(height / rowHeight) + 12)
-  return <div ref={viewport} className={`note-list virtual-note-list${compact ? ' compact' : ''}`} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)} style={{ '--note-row-height': `${rowHeight}px` } as CSSProperties}>
+  }, [rows, revealId])
+  const start = Math.min(Math.max(0, rows.length - 1), Math.max(0, Math.floor(scrollTop / rowHeight) - 6))
+  const end = Math.min(rows.length, start + Math.ceil(height / rowHeight) + 12)
+  return <div ref={viewport} className="virtual-note-list" onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)} style={{ '--note-row-height': `${rowHeight}px` } as CSSProperties}>
     <div aria-hidden="true" style={{ height: start * rowHeight }} />
-    {notes.slice(start, end).map((note) => <NoteListItem key={note.id} note={note} selected={selectedId === note.id} onSelect={onSelect} />)}
-    <div aria-hidden="true" style={{ height: (notes.length - end) * rowHeight }} />
+    {rows.slice(start, end).map((row) => row.kind === 'group'
+      ? <div className="note-tree-group" key={`group:${row.id}`}>{row.content}</div>
+      : <NoteListItem key={row.note.id} note={row.note} selected={selectedId === row.note.id} onSelect={onSelect} />)}
+    <div aria-hidden="true" style={{ height: (rows.length - end) * rowHeight }} />
   </div>
 })
 
 const NoteListItem = memo(function NoteListItem({ note, selected, onSelect }: { note: Note; selected: boolean; onSelect: (id: string) => void }) {
-  const preview = notePreview(note)
-  return <button className={selected ? 'active' : ''} aria-current={selected || undefined} onClick={() => onSelect(note.id)}><div><strong className={note.title ? 'private-note-title' : undefined}>{note.title || '无标题笔记'}</strong>{note.pinned && <Pin size={12} fill="currentColor" />}</div><p className={preview ? 'private-note-preview' : undefined}>{preview || '空白笔记'}</p><span>{formatDate(note.updatedAt, true)}</span></button>
+  return <button type="button" className="note-tree-item" aria-current={selected || undefined} onClick={() => onSelect(note.id)}>
+    <span className={note.title ? 'private-note-title' : undefined}>{note.title || '无标题笔记'}</span>
+  </button>
 })

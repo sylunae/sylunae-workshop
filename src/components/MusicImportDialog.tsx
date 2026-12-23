@@ -3,22 +3,20 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowLeft, Clock3, FileAudio, FolderOpen, Link2, Search, Video } from 'lucide-react'
 import type { MusicImportProgress, MusicImportStage, MusicRemoteSource, MusicTrack, YoutubeVideoSearchResult } from '../shared/types'
 import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
 import { Progress } from './ui/progress'
 import { MediaToolsDialog } from './MediaToolsDialog'
 
 type ImportStep = 'choose' | MusicRemoteSource
 
-const methodCopy: Record<MusicRemoteSource, { title: string; description: string; placeholder: string }> = {
+const methodCopy: Record<MusicRemoteSource, { title: string; placeholder: string }> = {
   youtube: {
     title: '从 YouTube 链接导入',
-    description: '下载视频中的最佳音频，转换为 MP3，并写入可获取的标题、作者与封面等信息。',
     placeholder: 'https://www.youtube.com/watch?v=…',
   },
   'audio-url': {
     title: '从音频链接下载',
-    description: '把 HTTP 或 HTTPS 音频文件下载到本地，再加入音乐资料库。',
     placeholder: 'https://example.com/music.mp3',
   },
 }
@@ -176,31 +174,31 @@ export function MusicImportDialog({ open, onOpenChange, onImported }: {
   }
 
   return <Dialog open={open} onOpenChange={changeOpen}>
-    <DialogContent className="music-import-dialog" size="md">
+    <DialogContent aria-describedby={undefined} className="music-import-dialog" size="md">
       {step === 'choose' ? <>
         <DialogHeader>
           <DialogTitle>添加音乐</DialogTitle>
-            <DialogDescription>{isAndroid ? '选择手机中的音频，或先将电脑音乐通过 USB 等方式传到手机。导入文件保存在应用私有目录。' : '选择一种方式加入音乐资料库。'}</DialogDescription>
+
         </DialogHeader>
         <div className="music-import-methods">
           <button type="button" onClick={() => void importFiles()} disabled={busy}>
             <span><FileAudio /></span>
-            <div><strong>{busy ? '正在导入…' : '从文件导入'}</strong><small>{isAndroid ? '批量选择音频并复制到应用私有目录' : '选择电脑中已有的一个或多个音频文件'}</small></div>
+            <div><strong>{busy ? '正在导入…' : '从文件导入'}</strong></div>
           </button>
           {!isAndroid && <button type="button" onClick={() => void chooseYoutube()} disabled={busy}>
             <span><Video /></span>
-            <div><strong>从 YouTube 链接导入</strong><small>转换为 MP3，并提取视频元信息</small></div>
+            <div><strong>从 YouTube 链接导入</strong></div>
           </button>}
           <button type="button" onClick={() => setStep('audio-url')} disabled={busy}>
             <span><Link2 /></span>
-            <div><strong>从音频链接下载</strong><small>下载在线音频文件并保存在本地</small></div>
+            <div><strong>从音频链接下载</strong></div>
           </button>
         </div>
         {error && <p className="music-import-error">{error}</p>}
       </> : <>
         <DialogHeader className="music-import-header">
           <button type="button" className="music-import-back" onClick={() => { setStep('choose'); setError('') }} disabled={busy} aria-label="返回导入方式"><ArrowLeft /></button>
-          <div><DialogTitle>{copy?.title}</DialogTitle><DialogDescription>{isAndroid ? '将 HTTPS 音频直链下载到应用内，离线与后台均可播放。' : copy?.description}</DialogDescription></div>
+          <div><DialogTitle>{copy?.title}</DialogTitle></div>
         </DialogHeader>
         <div className="music-import-form">
           {step === 'youtube' && <>
@@ -215,7 +213,7 @@ export function MusicImportDialog({ open, onOpenChange, onImported }: {
                 {url === video.url && <span className="youtube-search-selected">已选择</span>}
               </button>)}
             </div>}
-            {searchResults.length === 0 && !searching && searched && <p className="music-import-hint">没有找到视频。你可以换个关键词，或直接粘贴视频链接。</p>}
+            {searchResults.length === 0 && !searching && searched && <p className="music-import-hint">未找到视频</p>}
           </>}
           <label htmlFor={inputId}>链接</label>
           <Input id={inputId} autoFocus value={url} onChange={(event) => { setUrl(event.target.value); setError('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !busy) void importRemote() }} placeholder={copy?.placeholder} disabled={busy} />
@@ -223,7 +221,7 @@ export function MusicImportDialog({ open, onOpenChange, onImported }: {
           <button type="button" className="music-import-directory" onClick={() => void chooseDirectory()} disabled={busy || isAndroid} title={directory || '选择文件保存位置'}>
             <FolderOpen /><span>{directory || '正在读取默认位置…'}</span><strong>{isAndroid ? '应用内存储' : '更改'}</strong>
           </button>
-          <p className="music-import-hint">{downloading ? '关闭弹窗后下载会继续，重新打开「添加音乐」可查看进度。完成后会自动加入资料库。' : '下载完成后会自动加入资料库。默认保存在丝月工坊的应用数据文件夹中。'}</p>
+
           {busy && progress && <div className="music-import-progress" aria-live="polite">
             <div className="music-import-progress-label"><strong>{progress.message}</strong>{progress.source === 'audio-url' && <span>{progress.percent === null ? (progress.receivedBytes ? formatBytes(progress.receivedBytes) : '') : `${progress.percent}%`}</span>}</div>
             {progress.source === 'audio-url' ? <>

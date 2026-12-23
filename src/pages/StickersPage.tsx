@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/Icons'
 import { PromptDialog } from '../components/PromptDialog'
 import { Button } from '../components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
 import { acquireNoteImageUrl, storeNoteImage } from '../data/noteAssets'
 import type { Sticker } from '../shared/types'
@@ -94,7 +94,7 @@ function StickerLibrary() {
   return <section className="collection-extras">
     {pack && <Button variant="ghost" className="collection-pack-back" onClick={() => setPackId(null)}><ArrowLeft size={16} />全部贴图包</Button>}
     <div className="collection-extras-heading">
-      <h2 className={pack ? 'user-content' : undefined}>{pack?.name ?? '表情包'}</h2>
+      {pack && <h2 className="user-content">{pack.name}</h2>}
       <div className="collection-extras-actions">
         {pack ? <>
           <Button variant="ghost" size="icon" aria-label="删除贴图包" onClick={() => setRemoving(true)}><Trash2 size={17} /></Button>
@@ -103,7 +103,7 @@ function StickerLibrary() {
       </div>
     </div>
     {pack ? pack.stickers.length === 0
-      ? <EmptyState icon={<StickerIcon size={26} />} title="这个贴图包还是空的" description="添加图片或动图，把喜欢的表情收进来。" />
+      ? <EmptyState icon={<StickerIcon size={26} />} title="这个贴图包还是空的" />
       : <ul className="collection-sticker-grid">
         {pack.stickers.map((sticker) => <li key={sticker.id}>
           <button type="button" className="collection-sticker-card" onClick={() => setPreview(sticker.id)}>
@@ -113,7 +113,7 @@ function StickerLibrary() {
         </li>)}
       </ul>
       : packs.length === 0
-        ? <EmptyState icon={<StickerIcon size={26} />} title="还没有贴图包" description="先创建一个贴图包，再添加表情。" />
+        ? <EmptyState icon={<StickerIcon size={26} />} title="还没有贴图包" />
         : <ul className="collection-pack-grid">
           {packs.map((item) => <li key={item.id}>
             <button type="button" className="collection-pack-card" onClick={() => setPackId(item.id)}>
@@ -127,8 +127,8 @@ function StickerLibrary() {
     <PromptDialog open={creating} onOpenChange={setCreating} title="新建贴图包" placeholder="贴图包名称（必填）" confirmLabel="创建" onSubmit={createPack} />
     {pack && adding && <AddStickerDialog onClose={() => setAdding(false)} onAdd={addSticker} />}
     <Dialog open={Boolean(selectedSticker) && !removing} onOpenChange={(open) => { if (!open && !removing) setPreview(null) }}>
-      {selectedSticker && <DialogContent size="md">
-        <DialogHeader><DialogTitle className="user-content">{stickerLabel(selectedSticker)}</DialogTitle><DialogDescription className="sr-only">表情预览</DialogDescription></DialogHeader>
+      {selectedSticker && <DialogContent aria-describedby={undefined} size="md">
+        <DialogHeader><DialogTitle className="user-content">{stickerLabel(selectedSticker)}</DialogTitle></DialogHeader>
         <div className="collection-sticker-preview"><StickerImage key={selectedSticker.id} sticker={selectedSticker} /></div>
         <DialogFooter><Button variant="outline" onClick={() => setRemoving(true)}><Trash2 size={16} />删除表情</Button></DialogFooter>
       </DialogContent>}
@@ -177,8 +177,8 @@ function AddStickerDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (sti
   }
 
   return <Dialog open onOpenChange={(open) => { if (!open && !saving.current) onClose() }}>
-    <DialogContent showCloseButton={!busy}>
-      <DialogHeader><DialogTitle>添加表情包</DialogTitle><DialogDescription>选择一张图片或动图添加到当前贴图包。</DialogDescription></DialogHeader>
+    <DialogContent aria-describedby={undefined} showCloseButton={!busy}>
+      <DialogHeader><DialogTitle>添加表情包</DialogTitle></DialogHeader>
       <form className="collection-sticker-form" onSubmit={(event) => void submit(event)}>
         <label>表情文件<Input type="file" accept={stickerAccept} disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError('') }} /></label>
         <label>表情名称（选填）<Input value={name} disabled={busy} onChange={(event) => setName(event.target.value)} /></label>

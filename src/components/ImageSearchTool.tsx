@@ -124,9 +124,7 @@ export function ImageSearchTool() {
   }
 
   return <div className="tool-workspace image-search-tool">
-    <div className="panel-heading"><h2>以图找图</h2></div>
-    <p className="image-search-intro">提供一张参考图片，在指定文件夹中寻找像素与画面结构相似的图片。全部在本地处理，不上传图片。</p>
-    {isAndroid ? <div className="tool-empty"><FolderOpen /><strong>文件夹查找暂不支持 Android</strong><span>请使用桌面端，或电脑浏览器中的网页版。</span></div> : <>
+    {isAndroid ? <div className="tool-empty"><FolderOpen /><strong>文件夹查找暂不支持 Android</strong></div> : <>
       <input ref={referenceInput} hidden type="file" accept={imageSearchAccept} aria-label="参考图片文件" onChange={(event) => { void readReference(event.target.files?.[0]); event.target.value = '' }} />
       <input ref={folderInput} hidden type="file" multiple {...{ webkitdirectory: '', directory: '' }} aria-label="图片查找文件夹" onChange={(event) => {
         const chosen = Array.from(event.target.files ?? [])
@@ -151,9 +149,6 @@ export function ImageSearchTool() {
             <SelectTrigger aria-label="匹配门槛"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="70">宽松 · 70 分以上</SelectItem><SelectItem value="80">推荐 · 80 分以上</SelectItem><SelectItem value="90">严格 · 90 分以上</SelectItem></SelectContent>
           </Select></label>
-          <p>支持 JPG、PNG、WebP、AVIF、GIF、TIFF；GIF 仅比较首帧。损坏、超大或当前环境无法解码的图片会跳过。</p>
-          <p>适合查找缩放、压缩或轻微调色后的同图；大幅裁剪、旋转或仅题材相近的图片可能无法匹配。相似度分数仅供筛选参考。</p>
-          {!api && <p>网页版读取所选文件夹中的文件；格式支持以浏览器解码能力为准。</p>}
           <div className="image-search-actions"><Button disabled={!reference || !folder || !!busy} onClick={() => void search()}><Search />开始查找</Button>
             {busy === 'search' && <Button variant="outline" disabled={stopping} onClick={() => void cancel()}><Square />{stopping ? '正在停止…' : '停止查找'}</Button>}
           </div>
@@ -168,8 +163,8 @@ export function ImageSearchTool() {
       {output && <section className="image-search-results" aria-label="相似图片结果">
         <div className="panel-heading"><h3>{output.cancelled ? '已停止 · 保留已找到的结果' : '查找完成'}</h3></div>
         <p>已检查 {output.checked} 张 · 跳过 {output.failed} 张 · 无法读取 {output.skippedFolders} 个子文件夹 · 找到 {output.matches} 张候选图片</p>
-        {output.matches > imageSearchResultLimit && <p>按相似度展示前 {imageSearchResultLimit} 张，可提高匹配门槛缩小范围。</p>}
-        {!output.results.length ? <div className="tool-empty"><Search /><strong>{output.cancelled ? '本次尚未找到符合门槛的图片' : output.checked === 0 ? '当前范围内没有可比较的图片' : '没有找到符合门槛的图片'}</strong><span>可尝试降低匹配门槛、包含子文件夹，或更换文件夹。</span></div> : <div className="image-search-grid">
+        {output.matches > imageSearchResultLimit && <p>按相似度展示前 {imageSearchResultLimit} 张。</p>}
+        {!output.results.length ? <div className="tool-empty"><Search /><strong>{output.cancelled ? '本次尚未找到符合门槛的图片' : output.checked === 0 ? '当前范围内没有可比较的图片' : '没有找到符合门槛的图片'}</strong></div> : <div className="image-search-grid">
           {output.results.map((match) => <article className="image-search-card" key={match.path}>
             <button className="image-search-thumbnail" onClick={() => setSelected(match)} aria-label={`预览 ${match.name}`}>{match.preview ? <img src={match.preview} alt={match.name} loading="lazy" /> : <ImageOff />}</button>
             <div className="image-search-card-info"><strong className="user-content">{match.name}</strong><span className="image-search-score">相似度 {match.score.toFixed(1)} 分</span><p className="user-content">{match.path}</p>
@@ -179,7 +174,7 @@ export function ImageSearchTool() {
         </div>}
       </section>}
       <Dialog open={!!selected} onOpenChange={(open) => { if (!open) setSelected(null) }}>
-        {selected && <DialogContent size="xl" className="image-search-dialog"><DialogHeader><DialogTitle className="user-content">{selected.name}</DialogTitle><DialogDescription>相似度 {selected.score.toFixed(1)} 分{api ? ' · 缩略预览，可打开原图查看细节' : ''}</DialogDescription></DialogHeader>
+        {selected && <DialogContent size="xl" className="image-search-dialog"><DialogHeader><DialogTitle className="user-content">{selected.name}</DialogTitle><DialogDescription>相似度 {selected.score.toFixed(1)} 分</DialogDescription></DialogHeader>
           {selected.preview ? <img src={selected.preview} alt={selected.name} /> : <p>预览不可用，请打开原图查看。</p>}
           {api && <Button onClick={() => void openResult(selected, false)}>打开原图</Button>}
         </DialogContent>}

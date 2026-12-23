@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { albumCover, reconcileMusicLibrary, trackCover } from '../music/albums'
+import { createDefaultSnapshot } from '../shared/defaults'
+import { applyPartialBackup, createBackup, createPartialBackup, parseBackup, parsePartialBackup } from '../data/backup'
 import type { MusicTrack } from '../shared/types'
 
 function makeTrack(id: string, overrides: Partial<MusicTrack> = {}): MusicTrack {
@@ -48,4 +50,12 @@ describe('music albums', () => {
     expect(trackCover(library.tracks[0], library.albums, library.tracks)).toBe(own.cover)
     expect(trackCover(library.tracks[1], library.albums, library.tracks)).toBe(album.cover)
   })
+})
+
+it('preserves favorites and playlists alongside older tracks in full and music backups', () => {
+  const snapshot = createDefaultSnapshot()
+  snapshot.tracks = [makeTrack('old'), makeTrack('new', { favorite: true, playlists: ['Night', 'Study'] })]
+  expect(parseBackup(JSON.stringify(createBackup(snapshot))).snapshot.tracks).toEqual(snapshot.tracks)
+  const music = parsePartialBackup(JSON.stringify(createPartialBackup(snapshot, 'music')))
+  expect(applyPartialBackup(createDefaultSnapshot(), music).tracks).toEqual(snapshot.tracks)
 })

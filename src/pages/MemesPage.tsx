@@ -25,12 +25,11 @@ export function MemesPage() {
   }
 
   return <section className="collection-extras">
-    <h2>梗收集</h2>
     <form className="collection-meme-form" onSubmit={add}>
       <Textarea aria-label="梗内容" placeholder="记下一个梗…" value={text} onChange={(event) => setText(event.target.value)} />
       <Button type="submit" disabled={!text.trim()}><Plus size={16} />添加梗</Button>
     </form>
-    {memes.length === 0 ? <EmptyState icon={<Smile size={26} />} title="还没有收藏的梗" description="遇到想记下来的梗，就写在这里。" /> :
+    {memes.length === 0 ? <EmptyState icon={<Smile size={26} />} title="还没有收藏的梗" /> :
       <ul className="collection-meme-list">
         {memes.map((meme) => <li key={meme.id}><Card><CardContent className="collection-meme">
           <div><p className="user-content">{meme.text}</p><time dateTime={meme.createdAt}>{formatDate(meme.createdAt)}</time></div>

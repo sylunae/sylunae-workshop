@@ -188,6 +188,8 @@ export interface ImageScanProgress {
 
 export interface MusicTrack {
   id: string
+  favorite?: boolean
+  playlists?: string[]
   path: string
   title: string
   artist: string

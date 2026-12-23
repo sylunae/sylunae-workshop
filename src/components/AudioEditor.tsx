@@ -285,12 +285,6 @@ export function AudioEditor() {
 
   return (
     <div className="tool-workspace audio-editor">
-      <div className="panel-heading">
-        <div>
-          <h2>音频剪辑器</h2>
-          <p>选取需要的片段，微调听感后导出为通用 WAV 音频</p>
-        </div>
-      </div>
       <audio
         ref={audioRef}
         src={sourceUrl}
@@ -328,7 +322,7 @@ export function AudioEditor() {
           />
           <span className="audio-editor-drop-icon"><AudioLines size={30} /></span>
           <strong>{loading ? "正在解析音频…" : "选择或拖入音频"}</strong>
-          <span>支持常见音频格式，文件只在本机处理</span>
+
           {!loading && <span className="audio-editor-file-action"><Upload size={14} /> 选择文件</span>}
         </button>
       ) : (
@@ -340,7 +334,7 @@ export function AudioEditor() {
                 <strong className="user-content">{file?.name}</strong>
                 <span>{file ? formatBytes(file.size) : ""} · {buffer.sampleRate / 1000} kHz · {buffer.numberOfChannels === 1 ? "单声道" : `${buffer.numberOfChannels} 声道`}</span>
               </div>
-              <Button variant="outline" className="button secondary" onClick={() => inputRef.current?.click()}>
+              <Button variant="outline" className="button" onClick={() => inputRef.current?.click()}>
                 <Upload size={15} /> 更换
               </Button>
               <input
@@ -389,10 +383,10 @@ export function AudioEditor() {
             </div>
 
             <div className="audio-editor-transport">
-              <Button variant="outline" className="button secondary" onClick={() => void play("source")}>
+              <Button variant="outline" className="button" onClick={() => void play("source")}>
                 {playbackMode === "source" ? <Pause size={16} /> : <Play size={16} />} {playbackMode === "source" ? "暂停" : "播放原音"}
               </Button>
-              <Button className="button primary" onClick={() => void play("selection")}>
+              <Button className="button" onClick={() => void play("selection")}>
                 {playbackMode === "selection" ? <Pause size={16} /> : <Play size={16} />} {playbackMode === "selection" ? "暂停试听" : "试听选区"}
               </Button>
               <button className="audio-editor-reset" onClick={resetSelection}><RotateCcw size={14} /> 重置选区</button>
@@ -402,7 +396,7 @@ export function AudioEditor() {
           <aside className="audio-editor-options">
             <div className="audio-editor-option-heading">
               <span><Volume2 size={17} /></span>
-              <div><strong>声音调整</strong><p>只影响导出的音频</p></div>
+              <div><strong>声音调整</strong></div>
             </div>
             <label>
               <span>音量 <output>{volume}%</output></span>
@@ -421,7 +415,7 @@ export function AudioEditor() {
               <div><span>预计大小</span><strong>{formatBytes(estimatedSize)}</strong></div>
               <small>{fadeSummary}</small>
             </div>
-            <Button className="button primary audio-editor-export" disabled={exporting || selectionDuration <= 0} onClick={exportClip}>
+            <Button className="button audio-editor-export" disabled={exporting || selectionDuration <= 0} onClick={exportClip}>
               <Download size={17} /> {exporting ? "正在导出…" : "导出选中片段"}
             </Button>
           </aside>

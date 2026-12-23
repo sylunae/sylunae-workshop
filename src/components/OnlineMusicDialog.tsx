@@ -5,7 +5,7 @@ import { rememberOnlineMusicLink, youtubeVideoUrl, type OnlineMusicLink } from '
 import type { SylunaeAPI } from '../shared/types'
 import { MediaToolsDialog } from './MediaToolsDialog'
 import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
 
 export type ResolvedOnlineMusic = Awaited<ReturnType<NonNullable<SylunaeAPI['music']['resolveYoutubeAudio']>>>
@@ -46,10 +46,10 @@ export function OnlineMusicDialog({ open, onOpenChange, onPlay }: {
 
   return <>
     <Dialog open={open} onOpenChange={(next) => { if (!busy) { setError(''); onOpenChange(next) } }}>
-      <DialogContent className="music-import-dialog" size="md">
+      <DialogContent aria-describedby={undefined} className="music-import-dialog" size="md">
         <DialogHeader>
           <DialogTitle>在线音乐</DialogTitle>
-          <DialogDescription>粘贴 YouTube 视频链接，临时串流播放。</DialogDescription>
+
         </DialogHeader>
         <form className="music-import-form" onSubmit={(event) => { event.preventDefault(); void play(input) }}>
           <label htmlFor="online-music-url">YouTube 链接</label>

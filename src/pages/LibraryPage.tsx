@@ -5,7 +5,6 @@ import { COLLECTION_LABELS, fetchBangumiCollection, SUBJECT_LABELS } from '../da
 import { clearBangumiCoverCache, loadBangumiCover } from '../data/bangumiCoverCache'
 import type { BangumiCollectionItem, BangumiCollectionType, BangumiProfileCache, BangumiSubjectType } from '../shared/types'
 import { formatDate } from '../utils'
-import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { EmptyState, Spinner } from '../components/Icons'
 import { ContentPagination } from '../components/ContentPagination'
@@ -114,40 +113,37 @@ export function LibraryPage({ embedded = false }: { embedded?: boolean }) {
 
   if (!username) {
     return <section className={`${embedded ? 'collection-content' : 'page'} library-page`}>
-      <header className="page-header"><div><span className="eyebrow">COLLECTION</span><h1>收藏库</h1><p>连接你的 Bangumi 公开收藏</p></div></header>
-      <EmptyState icon={<Sparkles size={26} />} title="从 Bangumi 开始" description="前往设置填写一个公开的 Bangumi 用户名，五类收藏会安静地汇聚在这里。" />
+      <EmptyState icon={<Sparkles size={26} />} title="请在设置中填写 Bangumi 用户名" />
     </section>
   }
 
   return <section ref={contentRef} className={`${embedded ? 'collection-content' : 'page'} library-page`}>
-    
+
     <div className="library-tabs-container">
       <Tabs className="library-tabs" value={String(subjectType)} onValueChange={(value) => setSubjectType(Number(value) as BangumiSubjectType)}>
-        <TabsList variant="line" aria-label="收藏类型">
+        <TabsList aria-label="收藏类型">
           {visibleSubjectTypes.map((type) => <TabsTrigger key={type} value={String(type)}>
             <span>{SUBJECT_LABELS[type]}</span><span className="library-tab-count">{subjectCounts.get(type) || 0}</span>
           </TabsTrigger>)}
         </TabsList>
       </Tabs>
 
-      <div className="library-actions"><Button variant="outline" className="button secondary" onClick={() => void refresh()} disabled={syncing || clearingCoverCache}>
+      <div className="library-actions"><Button variant="outline" className="button" onClick={() => void refresh()} disabled={syncing || clearingCoverCache}>
         <RefreshCw size={15} className={syncing || clearingCoverCache ? 'spin' : undefined} />刷新
       </Button></div>
     </div>
-    
 
-    <div className="library-statuses" role="radiogroup" aria-label="收藏状态">
-      {subjectCounts.get(subjectType) ? <Badge asChild variant={collectionType === 0 ? 'outline' : 'secondary'} className={collectionType === 0 ? 'active' : ''}>
-        <button type="button" role="radio" aria-checked={collectionType === 0} onClick={() => setCollectionType(0)}>全部 <span>({subjectCounts.get(subjectType)})</span></button>
-      </Badge> : null}
-      {COLLECTION_TYPES.map((type) => statusCounts.get(type) ? <Badge key={type} asChild variant={collectionType === type ? 'outline' : 'secondary'} className={collectionType === type ? 'active' : ''}>
-        <button type="button" role="radio" aria-checked={collectionType === type} onClick={() => setCollectionType(type)}>{COLLECTION_LABELS[type]} <span>({statusCounts.get(type)})</span></button>
-      </Badge> : null)}
-    </div>
+
+    <Tabs className="library-statuses" value={String(collectionType)} onValueChange={(value) => setCollectionType(Number(value) as BangumiCollectionType | 0)}>
+      <TabsList aria-label="收藏状态">
+        <TabsTrigger value="0">全部 <span>({subjectCounts.get(subjectType) ?? 0})</span></TabsTrigger>
+        {COLLECTION_TYPES.map((type) => statusCounts.get(type) ? <TabsTrigger key={type} value={String(type)}>{COLLECTION_LABELS[type]} <span>({statusCounts.get(type)})</span></TabsTrigger> : null)}
+      </TabsList>
+    </Tabs>
 
     {syncError && <div className="notice error"><span>{syncError}</span><button onClick={() => setSyncError('')} aria-label="关闭提示"><X size={15} /></button></div>}
     {syncing ? <div className="center-loading"><Spinner /><span>正在读取你的公开收藏…</span></div> : items.length === 0 ?
-      <EmptyState icon={<Search size={24} />} title={cache ? '这个分类还没有条目' : '未能读取收藏'} description={cache ? '切换一个类型或收藏状态试试。' : '重新进入收藏库时会再次实时加载。'} /> : <>
+      <EmptyState icon={<Search size={24} />} title={cache ? '这个分类还没有条目' : '未能读取收藏'} /> : <>
         <div className="collection-grid">{pagedItems.map((item) => <CollectionCard key={`${item.subjectId}-${refreshKey}`} item={item} onClick={() => setSelected(item)} />)}</div>
         <ContentPagination page={page} pageCount={pageCount} onPageChange={setPage} scrollTargetRef={contentRef} />
       </>}
@@ -162,7 +158,7 @@ export function LibraryPage({ embedded = false }: { embedded?: boolean }) {
         {selected.comment && <blockquote className="private-personal-comment">{selected.comment}</blockquote>}
         {selected.tags.length > 0 && <div className="tag-row">{selected.tags.map((tag) => <span className="private-personal-tag" key={tag}>#{tag}</span>)}</div>}
         <dl><dt>平台</dt><dd>{selected.platform || '—'}</dd><dt>首发日期</dt><dd>{selected.airDate || '—'}</dd><dt>收藏更新</dt><dd>{formatDate(selected.updatedAt, true)}</dd></dl>
-        <Button className="button primary full" onClick={() => void openExternal(selected.url)}>在 Bangumi 中查看 <ExternalLink size={15} /></Button>
+        <Button className="button full" onClick={() => void openExternal(selected.url)}>在 Bangumi 中查看 <ExternalLink size={15} /></Button>
       </div>
     </SheetContent></Sheet>}
   </section>

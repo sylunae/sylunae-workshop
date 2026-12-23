@@ -72,7 +72,7 @@ function TranslationWeb({ draft, onDraftChange }: { draft: string; onDraftChange
     <div className="translation-tool">
       <label htmlFor="translation-web-source">原文</label>
       <Textarea id="translation-web-source" value={draft} onChange={(event) => onDraftChange(event.target.value)}
-        placeholder="输入或粘贴原文，也可以直接打开 Google 翻译" className="min-h-40" />
+        placeholder="原文" className="min-h-40" />
       <div className="translation-toolbar">
         <Button onClick={() => void openPage()} disabled={tooLong || opening}>
           <ExternalLink /> {opening ? '正在打开…' : '打开 Google 翻译'}
@@ -82,8 +82,7 @@ function TranslationWeb({ draft, onDraftChange }: { draft: string; onDraftChange
       {tooLong && <p role="alert">网页模式最多可带入 5,000 字符，请缩短原文。</p>}
       {error && <p role="alert" className="text-destructive">{error}</p>}
       <p className="translation-hint">
-        {native ? '在应用内打开 Google 翻译网页。' : '在新标签页打开 Google 翻译。'}
-        打开时会将输入的原文发送给 Google，无需 API Key。
+        原文将发送至 Google。
       </p>
     </div>
   )
@@ -270,7 +269,7 @@ function TranslationApi({ source, setSource }: { source: string; setSource: (val
         </div>
         <Button variant="outline" onClick={openSettings} disabled={busy || configured === undefined}><Settings2 /> API 设置</Button>
       </div>
-      {configured === false && <p className="translation-hint">请先配置 你自己的 Google Cloud API Key。</p>}
+      {configured === false && <p className="translation-hint">未配置 Google Cloud API Key</p>}
       <div className="translation-language-row">
         <Select value={pair.from} onValueChange={(from) => choose(from, pair.to)} disabled={busy}>
           <SelectTrigger aria-label="原文语言"><SelectValue /></SelectTrigger>
@@ -300,7 +299,7 @@ function TranslationApi({ source, setSource }: { source: string; setSource: (val
       <div className="translation-panes">
         <div className="translation-pane">
           <label htmlFor="translation-source">原文</label>
-          <Textarea id="translation-source" placeholder="输入或粘贴要翻译的文本" value={source} readOnly={busy}
+          <Textarea id="translation-source" placeholder="原文" value={source} readOnly={busy}
             onChange={(event) => changeSource(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
@@ -333,7 +332,7 @@ function TranslationApi({ source, setSource }: { source: string; setSource: (val
       {pair.from === pair.to && <p role="status">请选择不同的原文和译文语言。</p>}
       {error && <p role="alert" className="text-destructive">{error}</p>}
       {feedback && <p role="status">{feedback}</p>}
-      <p className="translation-hint">提交后，原文将发送至 Google Cloud Translation。桌面端可按 Ctrl+Enter 提交。</p>
+      <p className="translation-hint">提交后，原文将发送至 Google Cloud Translation。</p>
 
       <Dialog open={settings} onOpenChange={(open) => {
         if (settingsInFlight.current) return
@@ -344,7 +343,7 @@ function TranslationApi({ source, setSource }: { source: string; setSource: (val
           <DialogHeader>
             <DialogTitle>Google Cloud Translation 设置</DialogTitle>
             <DialogDescription>
-              在自己的 Google Cloud 项目中启用结算和 Cloud Translation API，然后创建 API Key。翻译用量计入该密钥所属项目。
+              翻译用量计入该密钥所属项目。
               {persistentKey ? '密钥加密保存在当前设备。' : '网页端密钥仅保存在当前页面内存，刷新后需重新输入。'}
             </DialogDescription>
           </DialogHeader>

@@ -12,7 +12,7 @@ const weatherLocationSchema = z.object({ name: z.string(), country: z.string(), 
 const defaultWeatherLocation = { name: '吉隆坡', country: '马来西亚', admin1: '', latitude: 3.139, longitude: 101.6869, timezone: 'Asia/Kuala_Lumpur' }
 const weatherSnapshotSchema = z.object({ location: weatherLocationSchema, temperature: z.number(), apparent: z.number(), code: z.number(), daily: z.array(z.object({ minimum: z.number(), maximum: z.number(), code: z.number() })), fetchedAt: timestamp })
 const homeWallpaperSchema = z.object({ id: z.string(), image: z.string(), title: z.string(), description: z.string() })
-const homeQuickActionsSchema = z.array(z.enum([...homeQuickActionIds, 'rss'])).max(maxHomeQuickActions).transform((ids) => normalizeHomeQuickActions(ids))
+const homeQuickActionsSchema = z.array(z.enum([...homeQuickActionIds, 'rss', 'new-todo'])).max(maxHomeQuickActions).transform((ids) => normalizeHomeQuickActions(ids))
 const deskCompanionSchema = z.object({
   enabled: z.boolean(), scale: z.number(), dialogueMode: z.enum(['sequential', 'random']), activeCharacterId: z.string(),
   characters: z.array(z.object({
@@ -48,7 +48,12 @@ const bangumiItemSchema = z.object({
   name: z.string(), nameCn: z.string(), summary: z.string(), cover: z.string(), score: z.number(), rank: z.number().nullable(), rate: z.number(), comment: z.string(), tags: z.array(z.string()),
   epStatus: z.number(), volStatus: z.number(), totalEpisodes: z.number(), airDate: z.string(), platform: z.string(), updatedAt: timestamp, url: z.string(),
 })
-const trackSchema = z.object({ id: z.string(), path: z.string(), title: z.string(), artist: z.string(), album: z.string(), albumArtist: z.string().optional().default(''), albumId: z.string().nullable().optional().default(null), duration: z.number().nonnegative(), cover: z.string(), missing: z.boolean(), createdAt: timestamp, updatedAt: timestamp })
+const trackSchema = z.object({
+  id: z.string(), path: z.string(), title: z.string(), artist: z.string(), album: z.string(),
+  albumArtist: z.string().optional().default(''), albumId: z.string().nullable().optional().default(null),
+  favorite: z.boolean().optional(), playlists: z.array(z.string().min(1)).optional(),
+  duration: z.number().nonnegative(), cover: z.string(), missing: z.boolean(), createdAt: timestamp, updatedAt: timestamp,
+})
 const albumSchema = z.object({ id: z.string(), title: z.string(), artist: z.string(), cover: z.string(), createdAt: timestamp, updatedAt: timestamp, keepEmpty: z.boolean().optional().default(false) })
 export const folderSchema = z.object({ id: z.string(), name: z.string(), createdAt: timestamp, updatedAt: timestamp })
 export const noteSchema = z.object({ id: z.string(), title: z.string(), content: jsonContentSchema, folderId: z.string().nullable(), tags: z.array(z.string()), pinned: z.boolean(), deletedAt: timestamp.nullable(), createdAt: timestamp, updatedAt: timestamp })

@@ -96,7 +96,7 @@ export function MusicMetadataSheet({ track, albums, onClose, onSave }: {
           <div className="metadata-cover-preview">{coverPreview ? <img src={coverPreview} alt="当前专辑封面" /> : <Disc3 size={42} strokeWidth={1.2} />}</div>
           <div className="metadata-cover-actions">
             <strong>专辑封面</strong><small>支持 JPEG、PNG，最大 12 MB</small>
-            <div><Button variant="outline" className="button secondary" onClick={() => coverInput.current?.click()}><ImagePlus size={16} />选择图片</Button><Button variant="ghost" className="button metadata-remove-cover" disabled={!coverPreview} onClick={() => { setCoverPreview(''); setCoverUpdate({ mode: 'remove' }) }}><Trash2 size={16} />移除</Button></div>
+            <div><Button variant="outline" className="button" onClick={() => coverInput.current?.click()}><ImagePlus size={16} />选择图片</Button><Button variant="ghost" className="button metadata-remove-cover" disabled={!coverPreview} onClick={() => { setCoverPreview(''); setCoverUpdate({ mode: 'remove' }) }}><Trash2 size={16} />移除</Button></div>
             <input ref={coverInput} hidden type="file" accept="image/jpeg,image/png" onChange={(event) => { const file = event.target.files?.[0]; if (file) void selectCover(file); event.currentTarget.value = '' }} />
           </div>
         </div>
@@ -114,8 +114,8 @@ export function MusicMetadataSheet({ track, albums, onClose, onSave }: {
       </div>}
       {error && <div className="notice error metadata-error">{error}</div>}
       <SheetFooter className="metadata-sheet-footer">
-        <Button variant="outline" className="button secondary" disabled={saving} onClick={onClose}>取消</Button>
-        <Button className="button primary" disabled={loading || saving} onClick={() => void submit()}>{saving ? '正在写入…' : '保存到文件'}</Button>
+        <Button variant="outline" className="button" disabled={saving} onClick={onClose}>取消</Button>
+        <Button className="button" disabled={loading || saving} onClick={() => void submit()}>{saving ? '正在写入…' : '保存到文件'}</Button>
       </SheetFooter>
     </SheetContent>
   </Sheet>

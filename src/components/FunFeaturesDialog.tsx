@@ -4,7 +4,7 @@ import { useAppStore } from '../app/AppStore'
 import type { DeskCompanionCharacter } from '../shared/types'
 import { DESK_COMPANION_PRESETS, createDeskCompanionPreset } from '../shared/deskCompanionPresets'
 import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { Slider } from './ui/slider'
@@ -175,10 +175,10 @@ export function FunFeaturesDialog({ open, onOpenChange }: { open: boolean; onOpe
 
   return <>
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md" mobileSize="fullscreen" className="fun-features-dialog">
+      <DialogContent aria-describedby={undefined} size="md" mobileSize="fullscreen" className="fun-features-dialog">
         <DialogHeader>
           <DialogTitle>趣味功能</DialogTitle>
-          <DialogDescription>管理你的桌面小伙伴，每个角色都有自己的对话和音效。</DialogDescription>
+
         </DialogHeader>
 
         <section className="fun-feature-card">
@@ -187,7 +187,7 @@ export function FunFeaturesDialog({ open, onOpenChange }: { open: boolean; onOpe
             <div>
               <span className="fun-feature-kicker"><Sparkles size={13} /> 桌面小伙伴</span>
               <h3 className={customCharacterName ? 'user-content' : undefined}>{activeCharacter.name}</h3>
-              <p>拖动贴边，点击后会弹出这个角色的专属台词。</p>
+
             </div>
             <Button variant={companion.enabled ? 'secondary' : 'default'} onClick={() => patchCompanion({ enabled: !companion.enabled })}>
               {companion.enabled ? '停用' : '激活'}
@@ -209,9 +209,9 @@ export function FunFeaturesDialog({ open, onOpenChange }: { open: boolean; onOpe
 
             <label className="fun-feature-field" htmlFor="companion-dialogues">
               <span><MessageCircleMore size={15} /> 专属对话</span>
-              <small>每行一句，最多 30 句。留空时点击只播放音效。</small>
+              <small>每行一句，最多 30 句</small>
             </label>
-            <Textarea id="companion-dialogues" value={dialogueDraft} rows={5} placeholder="写下这个角色想说的话…" onChange={(event) => { setDialogueDraft(event.target.value); setSaved(false) }} />
+            <Textarea id="companion-dialogues" value={dialogueDraft} rows={5} placeholder="角色台词" onChange={(event) => { setDialogueDraft(event.target.value); setSaved(false) }} />
 
             <div className="fun-feature-control-row">
               <label htmlFor="companion-scale">挂件大小 <strong>{Math.round(companion.scale * 100)}%</strong></label>

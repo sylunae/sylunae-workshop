@@ -147,16 +147,15 @@ export function FormatConverter() {
   const Icon = active?.source.category ? icons[active.source.category] : FileText
 
   return <div className="tool-workspace format-converter">
-    <div className="panel-heading"><div><h2>格式转换</h2><p>拖入文件，自动识别可转换格式，所有文件只在本机处理</p></div></div>
     <input ref={input} type="file" multiple hidden aria-label="选择待转换文件" onChange={(event) => { void addFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
     {!items.length ? <>
       <button className={`audio-editor-dropzone ${loading ? 'loading' : ''}`} disabled={disabled} onClick={() => input.current?.click()} onDragOver={(event) => event.preventDefault()} onDrop={drop}>
-        <span className="audio-editor-drop-icon"><ArrowLeftRight size={30} /></span><strong>{loading ? '正在识别文件…' : '选择或拖入文件'}</strong><span>支持批量导入图片、视频、音频与文档</span><span className="audio-editor-file-action"><Upload size={14} />选择文件</span>
+        <span className="audio-editor-drop-icon"><ArrowLeftRight size={30} /></span><strong>{loading ? '正在识别文件…' : '选择或拖入文件'}</strong><span className="audio-editor-file-action"><Upload size={14} />选择文件</span>
       </button>
       <div className="conversion-categories">{(Object.keys(categoryLabels) as ConversionCategory[]).map((category) => { const CategoryIcon = icons[category]; return <div key={category}><CategoryIcon size={19} /><strong>{categoryLabels[category]}</strong><span>{{ image: 'JPG、PNG、WebP、AVIF、GIF、TIFF…', video: 'MP4、WebM、MKV、MOV、AVI…', audio: 'MP3、WAV、FLAC、AAC、OGG…', document: '文本、表格、JSON、Office → PDF…' }[category]}</span></div> })}</div>
     </> : <div className="audio-editor-shell" onDragOver={(event) => event.preventDefault()} onDrop={drop}>
       <div className="audio-editor-main conversion-main">
-        <div className="audio-editor-filebar"><span className="audio-editor-file-icon"><ArrowLeftRight size={19} /></span><div><strong>待转换文件</strong><span>{items.length} 个文件 · {sizeLabel(items.reduce((sum, item) => sum + item.file.size, 0))}</span></div><Button variant="outline" className="button secondary" disabled={disabled} onClick={() => input.current?.click()}><Plus size={15} />添加文件</Button></div>
+        <div className="audio-editor-filebar"><span className="audio-editor-file-icon"><ArrowLeftRight size={19} /></span><div><strong>待转换文件</strong><span>{items.length} 个文件 · {sizeLabel(items.reduce((sum, item) => sum + item.file.size, 0))}</span></div><Button variant="outline" className="button" disabled={disabled} onClick={() => input.current?.click()}><Plus size={15} />添加文件</Button></div>
         <div className="conversion-queue">{items.map((item) => {
           const ItemIcon = item.source.category ? icons[item.source.category] : FileText
           return <div key={item.key} className={`conversion-queue-item ${item.key === active?.key ? 'active' : ''}`}>
@@ -172,24 +171,23 @@ export function FormatConverter() {
           const formats = conversionFormats.filter((format) => format.category === category && active.source.targets.includes(format.id))
           return formats.length ? <div key={category}><div className="conversion-select-label">{categoryLabels[category]}</div>{formats.map((format) => <SelectItem key={format.id} value={format.id}>{format.label}{active.source.category === 'video' && category === 'audio' ? ' · 提取音轨' : ''}</SelectItem>)}</div> : null
         })}</SelectContent></Select></label>
-        {items.length > 1 && active.target && <Button variant="outline" className="button secondary" disabled={disabled} onClick={() => {
+        {items.length > 1 && active.target && <Button variant="outline" className="button" disabled={disabled} onClick={() => {
           for (const item of items) if (item.source.targets.includes(active.target) && item.target !== active.target) { void release(item).catch((reason) => setError(errorLabel(reason))); patchItem(item.key, { target: active.target, status: 'ready', result: undefined, url: undefined, error: '' }) }
         }}>应用到兼容文件</Button>}
         <label>输出质量 <span>{quality >= 90 ? '高质量' : quality >= 60 ? '均衡' : '较小体积'} · {quality}</span><Slider aria-label="输出质量" min={30} max={100} step={1} value={[quality]} disabled={disabled} onValueChange={([value]) => {
           setQuality(value)
           // Completed results keep their settings; changing quality applies to the next conversion.
         }} /></label>
-        <p className="conversion-note">有损图片与音频使用此质量等级；视频使用质量优先编码，无损格式不受影响。修改质量后可重新生成结果。</p>
         <p className="conversion-note">{active.source.note}</p>
         <div className="audio-editor-export-summary"><span>{actionable.length} 个文件等待转换</span><strong>{results.length} 个结果已生成</strong></div>
-        <Button className="button primary audio-editor-export" disabled={disabled || !actionable.length} onClick={() => void convert()}><ArrowLeftRight size={16} />{busy ? '正在转换…' : '生成转换结果'}</Button>
-        {busy && <Button variant="outline" className="button secondary" onClick={() => { cancelled.current = true; void desktop?.cancel().catch((reason) => setError(errorLabel(reason))) }}>取消转换</Button>}
+        <Button className="button audio-editor-export" disabled={disabled || !actionable.length} onClick={() => void convert()}><ArrowLeftRight size={16} />{busy ? '正在转换…' : '生成转换结果'}</Button>
+        {busy && <Button variant="outline" className="button" onClick={() => { cancelled.current = true; void desktop?.cancel().catch((reason) => setError(errorLabel(reason))) }}>取消转换</Button>}
         <Button variant="ghost" disabled={disabled} onClick={() => void reidentify()}><RefreshCw size={15} />重新识别文件</Button>
       </aside>
     </div>}
-    <div className="conversion-environment"><p>{isAndroid ? 'Android 支持可解码图片及 UTF-8 文本文档转换；依赖 FFmpeg、LibreOffice 的转换请在桌面端使用。' : desktop ? `桌面端 · 图片引擎已就绪 · 媒体工具${capabilities ? capabilities.ffmpeg ? '已就绪' : '未安装' : '检查中'} · LibreOffice${capabilities ? capabilities.office ? '已检测到' : '未检测到' : '检查中'}` : '网页端支持浏览器可解码的图片及 UTF-8 文本文档；更多图片格式、音视频和 Office 转换请使用桌面端。'}</p>{!isAndroid && desktop && capabilities && !capabilities.ffmpeg && <Button variant="outline" className="button secondary" disabled={disabled} onClick={() => setToolsOpen(true)}>下载媒体工具</Button>}</div>
+    <div className="conversion-environment"><p>{isAndroid ? 'Android 仅支持图片及 UTF-8 文本' : desktop ? `桌面端 · 图片引擎已就绪 · 媒体工具${capabilities ? capabilities.ffmpeg ? '已就绪' : '未安装' : '检查中'} · LibreOffice${capabilities ? capabilities.office ? '已检测到' : '未检测到' : '检查中'}` : '网页端仅支持图片及 UTF-8 文本'}</p>{!isAndroid && desktop && capabilities && !capabilities.ffmpeg && <Button variant="outline" className="button" disabled={disabled} onClick={() => setToolsOpen(true)}>下载媒体工具</Button>}</div>
     {progress && <p className="conversion-progress" role="status">{progress}</p>}
-    {results.length > 0 && <section className="conversion-results"><div className="panel-heading"><div><h3>转换结果</h3><p>确认结果后下载，原始文件保持完整</p></div><Button className="button primary" disabled={disabled} onClick={() => void save(results)}><Download size={16} />下载全部结果</Button></div>{results.map((item) => <div className="conversion-result" key={item.key}><Check size={18} /><div><strong className="user-content">{item.result!.name}</strong><span>{sizeLabel(item.source.size)} → {sizeLabel(item.result!.size)}</span></div><Button variant="outline" className="button secondary" disabled={disabled} onClick={() => void save([item])}><Download size={15} />下载</Button></div>)}</section>}
+    {results.length > 0 && <section className="conversion-results"><div className="panel-heading"><div><h3>转换结果</h3></div><Button className="button" disabled={disabled} onClick={() => void save(results)}><Download size={16} />下载全部结果</Button></div>{results.map((item) => <div className="conversion-result" key={item.key}><Check size={18} /><div><strong className="user-content">{item.result!.name}</strong><span>{sizeLabel(item.source.size)} → {sizeLabel(item.result!.size)}</span></div><Button variant="outline" className="button" disabled={disabled} onClick={() => void save([item])}><Download size={15} />下载</Button></div>)}</section>}
     {notice && <p className="conversion-progress" role="status">{notice}</p>}
     {error && <p className="audio-editor-error" role="alert">{error}</p>}
     <MediaToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} onReady={() => { void refreshCapabilities(); if (items.length) void reidentify() }} purpose="conversion" />

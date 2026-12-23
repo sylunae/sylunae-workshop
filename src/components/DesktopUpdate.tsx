@@ -4,7 +4,7 @@ import { useAppStore } from '../app/AppStore'
 import type { AppUpdateStatus } from '../shared/types'
 import { Button } from './ui/button'
 
-export function DesktopUpdate({ titlebar = false }: { titlebar?: boolean }) {
+export function DesktopUpdate({ sidebar = false }: { sidebar?: boolean }) {
   const api = window.sylunae?.updates
   const { flush } = useAppStore()
   const [status, setStatus] = useState<AppUpdateStatus>({ phase: 'idle' })
@@ -48,11 +48,14 @@ export function DesktopUpdate({ titlebar = false }: { titlebar?: boolean }) {
 
   const { phase } = status
   const installLabel = preparing ? '正在保存…' : phase === 'installing' ? '正在重启…' : '重启并更新'
-  if (titlebar) {
+  if (sidebar) {
     if (phase !== 'ready' && phase !== 'installing') return null
-    return <Button size="sm" variant="outline" className="desktop-update-titlebar" disabled={preparing || phase === 'installing'} title={error || `更新至 v${status.version}`} onClick={() => void install()}>
-      <Download aria-hidden="true" /><span>{error ? '更新失败，重试' : installLabel}</span>
-    </Button>
+    const label = error ? '更新失败，重试' : installLabel
+    return <button type="button" className="download-card desktop-download-card" disabled={preparing || phase === 'installing'}
+      aria-label={label} title={error || `${label} · v${status.version}`} onClick={() => void install()}>
+      <span className="download-card-icon"><RotateCw size={18} aria-hidden="true" /></span>
+      <span className="download-card-copy"><strong>{label}</strong><small>v{status.version}</small></span>
+    </button>
   }
 
   const description = {

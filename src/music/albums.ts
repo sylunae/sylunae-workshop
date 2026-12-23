@@ -17,7 +17,7 @@ export function reconcileMusicLibrary(tracks: MusicTrack[], albums: MusicAlbum[]
   const nextAlbums = albums.map((album) => ({ ...album }))
   const byId = new Map(nextAlbums.map((album) => [album.id, album]))
   const byKey = new Map(nextAlbums.map((album) => [albumKey(album.title), album]))
-  const used = new Set<string>()
+  const members = new Map<string, MusicTrack[]>()
 
   const nextTracks = tracks.map((source) => {
     const track = {
@@ -43,12 +43,15 @@ export function reconcileMusicLibrary(tracks: MusicTrack[], albums: MusicAlbum[]
       byId.set(album.id, album)
       byKey.set(albumKey(title), album)
     }
-    used.add(album.id)
-    return { ...track, albumId: album.id }
+    track.albumId = album.id
+    const group = members.get(album.id) ?? []
+    group.push(track)
+    members.set(album.id, group)
+    return track
   })
 
-  const activeAlbums = nextAlbums.filter((album) => used.has(album.id) || album.keepEmpty).map((album) => {
-    const albumTracks = nextTracks.filter((track) => track.albumId === album.id)
+  const activeAlbums = nextAlbums.filter((album) => members.has(album.id) || album.keepEmpty).map((album) => {
+    const albumTracks = members.get(album.id) ?? []
     const explicitArtist = albumTracks.find((track) => track.albumArtist)?.albumArtist
     const artists = new Set(albumTracks.map((track) => track.artist).filter((artist) => artist && artist !== '未知艺术家'))
     const artist = explicitArtist || (artists.size === 1 ? [...artists][0] : artists.size > 1 ? '群星' : '未知艺术家')

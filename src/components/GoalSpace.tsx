@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
-import { ArrowLeft, CalendarDays, Focus, GitBranch, Maximize2, Minus, Move, Plus, RotateCcw, Target } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Focus, GitBranch, Maximize2, Minus, Plus, RotateCcw, Target } from 'lucide-react'
 import type { Goal } from '../shared/types'
 import { formatDate, isOverdue } from '../utils'
 import { goalHealth, goalHealthLabel, goalProgressValue } from '../goals/tracking'
@@ -90,7 +90,6 @@ export function GoalSpace({ goals, onClose, onOpenGoal }: { goals: Goal[]; onClo
     <header className="goal-space-header">
       <Button variant="ghost" className="goal-space-back" onClick={onClose}><ArrowLeft size={17} />返回目标追踪</Button>
       <div className="goal-space-title"><span><Target size={17} /></span><div><strong>目标空间</strong><small>{visibleGoals.length} 个目标 · {milestoneCount} 项关键成果 · {completedCount} 个已完成</small></div></div>
-      <div className="goal-space-hint"><Move size={14} />拖动画布 · 滚轮缩放</div>
     </header>
 
     <div ref={viewportRef} className={`goal-space-viewport${dragging ? ' is-dragging' : ''}`} onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
@@ -112,7 +111,7 @@ export function GoalSpace({ goals, onClose, onOpenGoal }: { goals: Goal[]; onClo
           })}
         </svg>
         {layout.nodes.map((node) => <GoalSpaceCard key={node.goal.id} goal={node.goal} goals={visibleGoals} order={node.order} x={node.x} y={node.y} onOpen={() => onOpenGoal(node.goal.id)} />)}
-      </div> : <div className="goal-space-empty"><span><GitBranch size={29} /></span><h2>这里还没有方向</h2><p>返回目标追踪创建第一个目标，它会自动出现在这片空间里。</p><Button onClick={onClose}>返回创建目标</Button></div>}
+      </div> : <div className="goal-space-empty"><span><GitBranch size={29} /></span><h2>暂无目标</h2><Button onClick={onClose}>返回创建目标</Button></div>}
 
       <div className="goal-space-controls" aria-label="画布控制">
         <Button variant="outline" size="icon" onClick={() => zoomAtCenter(.12)} aria-label="放大"><Plus /></Button>

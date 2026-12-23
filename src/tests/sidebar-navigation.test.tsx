@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest'
 import { Sidebar } from '../components/Sidebar'
 
+const flush = vi.fn(async () => true)
+vi.mock('../app/AppStore', () => ({ useAppStore: () => ({ flush }) }))
+
 function renderSidebar(isMobile: boolean) {
   vi.stubGlobal('matchMedia', () => ({
     matches: isMobile,
@@ -16,7 +19,6 @@ function renderSidebar(isMobile: boolean) {
     onSelectMusicSection: vi.fn(),
     onSelectMusicView: vi.fn(),
     onOpenSettings: vi.fn(),
-    onOpenQuickTodo: vi.fn(),
     onOpenFunFeatures: vi.fn(),
     onResize: vi.fn(),
     onOpen: vi.fn(),
@@ -35,11 +37,24 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it.each([false, true])('添加待办入口打开输入框流程，保留当前页面（移动布局：%s）', (isMobile) => {
-  const actions = renderSidebar(isMobile)
-  fireEvent.click(screen.getByRole('button', { name: '添加待办' }))
-  expect(actions.onOpenQuickTodo).toHaveBeenCalledOnce()
-  expect(actions.onSelect).not.toHaveBeenCalled()
+it.each([false, true])('导航不显示添加待办按钮（移动布局：%s）', (isMobile) => {
+  renderSidebar(isMobile)
+  expect(screen.queryByRole('button', { name: '添加待办' })).toBeNull()
+})
+
+it('桌面端更新就绪后在侧栏提供重启按钮，安装前先保存', async () => {
+  const install = vi.fn(async () => true)
+  vi.stubGlobal('sylunae', {
+    platform: 'electron',
+    updates: { install, getStatus: async () => ({ phase: 'ready', version: '1.2.3' }), onStatus: () => () => {} },
+  })
+  renderSidebar(false)
+  const button = await screen.findByRole('button', { name: '重启并更新' })
+  expect(button.closest('.sidebar nav')).toBeTruthy()
+  expect(screen.queryByText('桌面端安装包')).toBeNull()
+  fireEvent.click(button)
+  await waitFor(() => expect(install).toHaveBeenCalledOnce())
+  expect(flush).toHaveBeenCalledBefore(install)
 })
 
 it.each([

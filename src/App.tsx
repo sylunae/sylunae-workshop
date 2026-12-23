@@ -4,7 +4,6 @@ import { BirthdayNotifications } from './components/BirthdayNotifications'
 import { Sidebar } from './components/Sidebar'
 import { FunFeaturesDialog } from './components/FunFeaturesDialog'
 import { DeskCompanion } from './components/DeskCompanion'
-import { DesktopUpdate } from './components/DesktopUpdate'
 import { HomeWallpaperBackdrop, useHomeWallpaper } from './components/HomeWallpaperBackdrop'
 import { Spinner } from './components/Icons'
 import { PromptDialog } from './components/PromptDialog'
@@ -270,10 +269,9 @@ export default function App() {
 
   return <BirthdayNotifications><TooltipProvider><div className={`app-shell${isHome ? ' app-shell-home' : ''}`} data-page-scrolled={pageScrolled} style={{ '--sidebar-width': `${renderedSidebarWidth}px`, '--wallpaper-image': wallpaper.backgroundImage } as CSSProperties}>
     <HomeWallpaperBackdrop {...wallpaper} />
-    <Sidebar active={activeTool} taskView={taskView} collectionView={collectionView} musicSection={musicSection} musicView={musicView} collapsed={snapshot.settings.sidebarCollapsed} width={renderedSidebarWidth} mobileOpen={mobileOpen} settingsOpen={settingsOpen} funFeaturesOpen={funFeaturesOpen} nowPlaying={nowPlaying} nowPlayingAmbient={nowPlayingAmbient} onSelect={selectTool} onSelectTaskView={(view) => selectView('tasks', view)} onSelectCollectionView={(view) => selectView('collection', view)} onSelectMusicSection={(section) => selectView('music', section === 'library' ? musicView : section)} onSelectMusicView={(view) => selectView('music', view)} onOpenSettings={openSettings} onOpenFunFeatures={openFunFeatures} onOpenQuickTodo={openQuickTodo} onResize={resizeSidebar} onOpen={() => setMobileOpen(true)} onClose={() => setMobileOpen(false)} />
+    <Sidebar active={activeTool} taskView={taskView} collectionView={collectionView} musicSection={musicSection} musicView={musicView} collapsed={snapshot.settings.sidebarCollapsed} width={renderedSidebarWidth} mobileOpen={mobileOpen} settingsOpen={settingsOpen} funFeaturesOpen={funFeaturesOpen} nowPlaying={nowPlaying} nowPlayingAmbient={nowPlayingAmbient} onSelect={selectTool} onSelectTaskView={(view) => selectView('tasks', view)} onSelectCollectionView={(view) => selectView('collection', view)} onSelectMusicSection={(section) => selectView('music', section === 'library' ? musicView : section)} onSelectMusicView={(view) => selectView('music', view)} onOpenSettings={openSettings} onOpenFunFeatures={openFunFeatures} onResize={resizeSidebar} onOpen={() => setMobileOpen(true)} onClose={() => setMobileOpen(false)} />
     {isElectron() && <div className={`app-titlebar ${pageScrolled ? 'scrolled' : ''} ${snapshot.pomodoro.running ? 'pomodoro-running' : ''}`}>
       <div className="app-titlebar-drag" />
-      <DesktopUpdate titlebar />
       {snapshot.pomodoro.running && <button type="button" className="pomodoro-titlebar" onClick={openPomodoro} aria-label={`打开番茄钟：${pomodoroModeLabels[snapshot.pomodoro.mode]}中，剩余 ${pomodoroTime}`}>
         <Clock3 size={14} strokeWidth={1.8} /><span>{pomodoroModeLabels[snapshot.pomodoro.mode]}中</span><strong>{pomodoroTime}</strong>
       </button>}
@@ -303,7 +301,6 @@ export default function App() {
       open={quickTodoOpen}
       onOpenChange={setQuickTodoOpen}
       title="添加待办"
-      description="保存到任务箱的快速待办。"
       placeholder="要做什么？"
       confirmLabel="保存"
       onSubmit={(title) => {

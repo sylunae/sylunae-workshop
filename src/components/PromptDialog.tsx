@@ -36,7 +36,7 @@ export function PromptDialog({ open, title, description, initialValue = '', plac
   }
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="prompt-dialog" onCloseAutoFocus={onCloseAutoFocus}>
+    <DialogContent {...(!description && { 'aria-describedby': undefined })} className="prompt-dialog" onCloseAutoFocus={onCloseAutoFocus}>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         {description && <DialogDescription>{description}</DialogDescription>}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, BookMarked, CalendarClock, CheckSquare2, ChevronRight, Clipboard, Cloud, CloudLightning, CloudRain, CloudSun, Clover, FileText, Image, ImagePlus, Images, ListChecks, MapPin, Music2, NotebookPen, RotateCcw, Search, SlidersHorizontal, Snowflake, Sun, Target, Timer, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, BookMarked, CalendarClock, ChevronRight, Clipboard, Cloud, CloudLightning, CloudRain, CloudSun, FileText, Image, ImagePlus, Images, ListChecks, MapPin, Music2, NotebookPen, RotateCcw, Search, SlidersHorizontal, Snowflake, Sun, Target, Timer, Trash2 } from 'lucide-react'
 import { useAppStore } from '../app/AppStore'
 import type { HomeIntent, HomeWallpaper, ToolId, WeatherLocation, WeatherSnapshot } from '../shared/types'
 import { defaultHomeQuickActions, homeQuickActionIds, maxHomeQuickActions, type HomeQuickActionId } from '../shared/homeQuickActions'
@@ -11,11 +11,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip'
-import { localDateKey, occursOnDate } from '../todos/recurring'
 import { LegalLinks } from '../components/LegalLinks'
 
 interface CitySearchResult extends WeatherLocation { id: number }
-interface QuickAction { label: string; hint: string; icon: ReactNode; tool: ToolId; intent?: HomeIntent }
+interface QuickAction { label: string; icon: ReactNode; tool: ToolId; intent?: HomeIntent }
 
 export function HomePage({ wallpaper, wallpaperSettingsOpen, onWallpaperSettingsChange, onOpenTool }: {
   wallpaper: HomeWallpaper
@@ -30,18 +29,13 @@ export function HomePage({ wallpaper, wallpaperSettingsOpen, onWallpaperSettings
   useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(timer) }, [])
   if (!snapshot) return null
 
-  const wallpaperTitle = wallpaper.id === defaultHomeWallpaper.id ? '' : wallpaper.title
-  const wallpaperDescription = wallpaper.id === defaultHomeWallpaper.id ? '' : wallpaper.description
+  const wallpaperTitle = wallpaper.title === defaultHomeWallpaper.title ? '' : wallpaper.title
+  const wallpaperDescription = wallpaper.description === defaultHomeWallpaper.description ? '' : wallpaper.description
   const hour = now.getHours()
   const greeting = hour < 5 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好'
-  const period = hour < 5 ? 'GOOD NIGHT' : hour < 11 ? 'GOOD MORNING' : hour < 14 ? 'GOOD NOON' : hour < 18 ? 'GOOD AFTERNOON' : 'GOOD EVENING'
   const dateText = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }).format(now).replace('周', '星期')
-  const today = localDateKey(now)
-  const todayRoutines = snapshot.recurringTodos.filter((todo) => occursOnDate(todo, today))
-  const completedRoutineIds = new Set(snapshot.todoCompletionRecords.filter((record) => record.occurrenceDate === today).map((record) => record.recurringTodoId))
-  const openTodos = snapshot.todos.filter((todo) => !todo.completed)
-  const completedToday = snapshot.todos.filter((todo) => todo.completed && new Date(todo.completedAt ?? todo.updatedAt).toDateString() === now.toDateString()).length + completedRoutineIds.size
-  const todayOpenTodos = openTodos.length + todayRoutines.filter((todo) => !completedRoutineIds.has(todo.id)).length
+  const completedToday = snapshot.todos.filter((todo) => todo.completed && new Date(todo.completedAt ?? todo.updatedAt).toDateString() === now.toDateString()).length
+  const todayOpenTodos = snapshot.todos.filter((todo) => !todo.completed).length
   const totalTodos = todayOpenTodos + completedToday
   const completionPercent = totalTodos ? completedToday / totalTodos * 100 : 0
   const activeGoals = snapshot.goals.filter((goal) => goal.status === 'active')
@@ -50,17 +44,16 @@ export function HomePage({ wallpaper, wallpaperSettingsOpen, onWallpaperSettings
   const usage = snapshot.settings.toolUsage
 
   const allQuickActions: Record<HomeQuickActionId, QuickAction> = {
-    'new-note': { label: '新建笔记', hint: '记录此刻的想法', icon: <FileText />, tool: 'notes', intent: 'new-note' },
-    'new-todo': { label: '添加待办', hint: '让事情井井有条', icon: <CheckSquare2 />, tool: 'tasks', intent: 'todos' },
-    pomodoro: { label: '开始专注', hint: '保持高效与专注', icon: <Timer />, tool: 'tasks', intent: 'pomodoro' },
-    music: { label: '继续播放', hint: snapshot.tracks.length ? `${snapshot.tracks.length} 首音乐已就绪` : '打开你的音乐', icon: <Music2 />, tool: 'music' },
-    collection: { label: '打开收藏', hint: '回到喜欢的内容', icon: <BookMarked />, tool: 'collection' },
-    goals: { label: '目标追踪', hint: '查看目标与进展', icon: <Target />, tool: 'tasks', intent: 'goals' },
-    countdown: { label: '倒数日', hint: '看看离重要日子还有多久', icon: <CalendarClock />, tool: 'tasks', intent: 'countdown' },
-    'white-noise': { label: '白噪音', hint: '打开环境音页面', icon: <CloudRain />, tool: 'music', intent: 'white-noise' },
-    images: { label: '精选图片', hint: '打开图片收藏', icon: <Images />, tool: 'collection', intent: 'images' },
-    clipboard: { label: '剪贴板', hint: '查看保存的常用片段', icon: <Clipboard />, tool: 'tools', intent: 'clipboard' },
-    notes: { label: '打开笔记', hint: '继续阅读或编辑已有笔记', icon: <NotebookPen />, tool: 'notes' },
+    'new-note': { label: '新建笔记', icon: <FileText />, tool: 'notes', intent: 'new-note' },
+    pomodoro: { label: '开始专注', icon: <Timer />, tool: 'tasks', intent: 'pomodoro' },
+    music: { label: '继续播放', icon: <Music2 />, tool: 'music' },
+    collection: { label: '打开收藏', icon: <BookMarked />, tool: 'collection' },
+    goals: { label: '目标追踪', icon: <Target />, tool: 'tasks', intent: 'goals' },
+    countdown: { label: '倒数日', icon: <CalendarClock />, tool: 'tasks', intent: 'countdown' },
+    'white-noise': { label: '白噪音', icon: <CloudRain />, tool: 'music', intent: 'white-noise' },
+    images: { label: '精选图片', icon: <Images />, tool: 'collection', intent: 'images' },
+    clipboard: { label: '剪贴板', icon: <Clipboard />, tool: 'tools', intent: 'clipboard' },
+    notes: { label: '打开笔记', icon: <NotebookPen />, tool: 'notes' },
   }
   const recent = [
     { label: '快速待办', time: usage.tasks, icon: <ListChecks />, tool: 'tasks' as ToolId, intent: 'todos' as HomeIntent },
@@ -74,14 +67,12 @@ export function HomePage({ wallpaper, wallpaperSettingsOpen, onWallpaperSettings
     <div className="home-layout">
       <header className="home-heading">
         <div className="home-greeting">
-          <span>{period}</span>
           <h1>{greeting}，<button type="button" className="display-name-trigger" onClick={() => setNameDialogOpen(true)} title="修改名字">{snapshot.settings.displayName}</button></h1>
-          <p className={wallpaperTitle ? 'home-wallpaper-title user-content' : 'home-wallpaper-title'}>{wallpaperTitle || defaultHomeWallpaper.title}</p>
-          <blockquote className={wallpaperDescription ? 'user-content' : undefined}>{wallpaperDescription || defaultHomeWallpaper.description}</blockquote>
+          {wallpaperTitle && <p className="home-wallpaper-title user-content">{wallpaperTitle}</p>}
+          {wallpaperDescription && <blockquote className="user-content">{wallpaperDescription}</blockquote>}
         </div>
         <div className="home-date">
           <strong>{dateText}</strong>
-          <p>在平凡的日子里，<br />做不平凡的自己。</p>
           <div className="home-controls">
             <Tooltip>
               <TooltipTrigger asChild>
@@ -142,9 +133,8 @@ export function HomePage({ wallpaper, wallpaperSettingsOpen, onWallpaperSettings
 
       <footer className="home-footer">
         <WeatherSummary />
-        <p><Clover size={16} aria-hidden="true" />「 慢下来，和喜欢的一切在一起。 」</p>
       </footer>
-      <div className="home-legal"><p>丝月工坊 · 收藏、音乐、笔记与任务</p><LegalLinks /></div>
+      <div className="home-legal"><LegalLinks /></div>
     </div>
     <DisplayNameDialog open={nameDialogOpen} name={snapshot.settings.displayName} onOpenChange={setNameDialogOpen} onSave={(displayName) => update((state) => ({ ...state, settings: { ...state.settings, displayName, updatedAt: new Date().toISOString() } }))} />
     <WallpaperSettingsDialog open={wallpaperSettingsOpen} wallpapers={snapshot.settings.homeWallpapers} onOpenChange={onWallpaperSettingsChange} onSave={(homeWallpapers) => update((state) => ({ ...state, settings: { ...state.settings, homeWallpaper: '', homeWallpapers, updatedAt: new Date().toISOString() } }))} />
@@ -191,7 +181,7 @@ function QuickActionsDialog({ open, actions, selectedIds, onOpenChange, onSave }
     <DialogContent size="md" className="quick-actions-dialog">
       <DialogHeader>
         <DialogTitle>自定义快捷卡片</DialogTitle>
-        <DialogDescription>选择主页要显示的入口并调整顺序。已选 {visibleIds.size} / {maxHomeQuickActions} 张。</DialogDescription>
+        <DialogDescription>已选 {visibleIds.size} / {maxHomeQuickActions} 张。</DialogDescription>
       </DialogHeader>
       <div className="quick-actions-editor">
         {draftOrder.map((id, index) => {
@@ -199,7 +189,7 @@ function QuickActionsDialog({ open, actions, selectedIds, onOpenChange, onSave }
           const checked = visibleIds.has(id)
           return <div key={id} className={checked ? '' : 'disabled'}>
             <Checkbox id={`quick-action-${id}`} checked={checked} disabled={!checked && visibleIds.size >= maxHomeQuickActions} onCheckedChange={(value) => toggle(id, value === true)} />
-            <label htmlFor={`quick-action-${id}`}><span>{action.icon}</span><span><strong>{action.label}</strong><small>{action.hint}</small></span></label>
+            <label htmlFor={`quick-action-${id}`}><span>{action.icon}</span><span><strong>{action.label}</strong></span></label>
             <div className="quick-action-order">
               <Button type="button" variant="ghost" size="icon-sm" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`上移${action.label}`}><ArrowUp /></Button>
               <Button type="button" variant="ghost" size="icon-sm" disabled={index === draftOrder.length - 1} onClick={() => move(index, 1)} aria-label={`下移${action.label}`}><ArrowDown /></Button>
@@ -234,7 +224,7 @@ function DisplayNameDialog({ open, name, onOpenChange, onSave }: { open: boolean
     onOpenChange(false)
   }
 
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent size="sm"><DialogHeader><DialogTitle>修改名字</DialogTitle><DialogDescription>这个名字会显示在主页的问候语中。</DialogDescription></DialogHeader><form onSubmit={(event) => { event.preventDefault(); save() }}><label className="display-name-field">名字<Input autoFocus value={draft} maxLength={32} onChange={(event) => setDraft(event.target.value)} placeholder="输入你的名字" /></label>{error && <p className="display-name-error">{error}</p>}<DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>取消</Button><Button type="submit">保存</Button></DialogFooter></form></DialogContent></Dialog>
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent aria-describedby={undefined} size="sm"><DialogHeader><DialogTitle>修改名字</DialogTitle></DialogHeader><form onSubmit={(event) => { event.preventDefault(); save() }}><label className="display-name-field">名字<Input autoFocus value={draft} maxLength={32} onChange={(event) => setDraft(event.target.value)} placeholder="输入你的名字" /></label>{error && <p className="display-name-error">{error}</p>}<DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>取消</Button><Button type="submit">保存</Button></DialogFooter></form></DialogContent></Dialog>
 }
 
 function WallpaperSettingsDialog({ open, wallpapers, onOpenChange, onSave }: { open: boolean; wallpapers: HomeWallpaper[]; onOpenChange: (open: boolean) => void; onSave: (wallpapers: HomeWallpaper[]) => void }) {
@@ -263,8 +253,8 @@ function WallpaperSettingsDialog({ open, wallpapers, onOpenChange, onSave }: { o
       const additions = await Promise.all(candidates.map(async (file) => ({
         id: crypto.randomUUID(),
         image: await readImage(file),
-        title: defaultHomeWallpaper.title,
-        description: defaultHomeWallpaper.description,
+        title: '',
+        description: '',
       })))
       setDraft((current) => [...current, ...additions].slice(0, 5))
       setSelectedId(additions[0]?.id ?? null)
@@ -278,7 +268,7 @@ function WallpaperSettingsDialog({ open, wallpapers, onOpenChange, onSave }: { o
     return next
   })
 
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent size="lg" className="wallpaper-settings-dialog"><DialogHeader><DialogTitle>壁纸设置</DialogTitle><DialogDescription>添加最多 5 张壁纸并为每张图片设置独立文案。保存后会自动轮播；清空列表时使用默认壁纸。</DialogDescription></DialogHeader>
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent size="lg" className="wallpaper-settings-dialog"><DialogHeader><DialogTitle>壁纸设置</DialogTitle><DialogDescription>最多 5 张</DialogDescription></DialogHeader>
     <div className="wallpaper-settings-body">
       <div className="wallpaper-settings-list">
         <div className="wallpaper-settings-list-head"><strong>我的壁纸</strong><span>{draft.length} / 5</span></div>
@@ -288,9 +278,9 @@ function WallpaperSettingsDialog({ open, wallpapers, onOpenChange, onSave }: { o
           <button type="button" onClick={() => setSelectedId(wallpaper.id)}><span className="private-media" style={{ backgroundImage: wallpaper.image.startsWith('sylunae-drive:') ? undefined : `url(${JSON.stringify(wallpaper.image)})` }} /><strong>壁纸 {index + 1}{wallpaper.image.startsWith('sylunae-drive:') && ' · 未下载'}</strong></button>
           <Button type="button" variant="ghost" size="icon-sm" aria-label={`删除壁纸 ${index + 1}`} onClick={() => removeWallpaper(wallpaper.id)}><Trash2 size={15} /></Button>
         </div>)}</div>
-        {!draft.length && <div className="wallpaper-settings-empty"><ImagePlus size={24} /><span>还没有自定义壁纸</span><small>主页将继续显示默认壁纸</small></div>}
+        {!draft.length && <div className="wallpaper-settings-empty"><ImagePlus size={24} /><span>还没有自定义壁纸</span></div>}
       </div>
-      <div className="wallpaper-copy-editor">{selected ? <><div className="wallpaper-editor-preview"><span className="wallpaper-editor-preview-bg private-media" style={{ backgroundImage: selected.image.startsWith('sylunae-drive:') ? undefined : `url(${JSON.stringify(selected.image)})` }} /><div><strong>{selected.title}</strong><span>{selected.description}</span></div></div><label>主文案<Input value={selected.title} maxLength={40} onChange={(event) => updateSelected({ title: event.target.value })} placeholder="输入主文案" /></label><label>副文案<Textarea value={selected.description} maxLength={80} rows={3} onChange={(event) => updateSelected({ description: event.target.value })} placeholder="输入副文案" /></label></> : <div className="wallpaper-editor-empty"><strong>添加一张壁纸开始设置</strong><span>选中壁纸后，可在这里编辑它的专属文案。</span></div>}</div>
+      <div className="wallpaper-copy-editor">{selected ? <><div className="wallpaper-editor-preview"><span className="wallpaper-editor-preview-bg private-media" style={{ backgroundImage: selected.image.startsWith('sylunae-drive:') ? undefined : `url(${JSON.stringify(selected.image)})` }} /><div><strong>{selected.title}</strong><span>{selected.description}</span></div></div><label>主文案<Input value={selected.title} maxLength={40} onChange={(event) => updateSelected({ title: event.target.value })} placeholder="输入主文案" /></label><label>副文案<Textarea value={selected.description} maxLength={80} rows={3} onChange={(event) => updateSelected({ description: event.target.value })} placeholder="输入副文案" /></label></> : <div className="wallpaper-editor-empty"><strong>默认壁纸</strong></div>}</div>
     </div>
     {error && <p className="wallpaper-settings-error">{error}</p>}
     <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>取消</Button><Button onClick={() => { onSave(draft.map((wallpaper) => ({ ...wallpaper, title: wallpaper.title.trim(), description: wallpaper.description.trim() }))); onOpenChange(false) }}>保存设置</Button></DialogFooter>
@@ -379,11 +369,11 @@ function LocationDialog({ open, current, onOpenChange, onSelect }: { open: boole
       const data = await response.json() as { results?: Array<{ id: number; name: string; latitude: number; longitude: number; country?: string; admin1?: string; timezone?: string }> }
       const next = (data.results ?? []).map((item) => ({ id: item.id, name: item.name, country: item.country ?? '', admin1: item.admin1 ?? '', latitude: item.latitude, longitude: item.longitude, timezone: item.timezone ?? 'auto' }))
       setResults(next)
-      if (!next.length) setError('没有找到这个地区，请换个关键词试试')
+      if (!next.length) setError('未找到地区')
     } catch { setError('地区搜索暂时不可用，请稍后重试') }
     finally { clearTimeout(timeout); setSearching(false) }
   }
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="weather-location-dialog" size="md"><DialogHeader><DialogTitle>选择天气地区</DialogTitle><DialogDescription>默认使用吉隆坡。搜索并选择城市后会保存在本机，不需要系统定位权限。</DialogDescription></DialogHeader><form className="weather-search" onSubmit={(event) => { event.preventDefault(); void searchCities() }}><label><Search size={16} /><Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索城市，例如：北京、Tokyo" /></label><Button type="submit" disabled={searching}>{searching ? <Spinner /> : '搜索'}</Button></form>{error && <p className="weather-search-error">{error}</p>}<div className="weather-search-results">{results.length ? results.map((item) => <button key={`${item.id}-${item.latitude}`} onClick={() => onSelect(item)} className={sameLocation(item, current) ? 'active' : ''}><MapPin size={16} /><span><strong>{item.name}</strong><small>{[item.admin1, item.country].filter(Boolean).join(' · ') || '地区信息未知'}</small></span>{sameLocation(item, current) && <em>当前</em>}<ChevronRight size={15} /></button>) : !error && <div className="weather-search-empty"><CloudSun size={28} /><span>输入城市名称，选择你想关注的天气</span></div>}</div><p className="weather-provider">天气与地区数据由 Open-Meteo 提供</p></DialogContent></Dialog>
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent aria-describedby={undefined} className="weather-location-dialog" size="md"><DialogHeader><DialogTitle>选择天气地区</DialogTitle></DialogHeader><form className="weather-search" onSubmit={(event) => { event.preventDefault(); void searchCities() }}><label><Search size={16} /><Input className="inline-input" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索城市" /></label><Button type="submit" disabled={searching}>{searching ? <Spinner /> : '搜索'}</Button></form>{error && <p className="weather-search-error">{error}</p>}<div className="weather-search-results">{results.length ? results.map((item) => <button key={`${item.id}-${item.latitude}`} onClick={() => onSelect(item)} className={sameLocation(item, current) ? 'active' : ''}><MapPin size={16} /><span><strong>{item.name}</strong><small>{[item.admin1, item.country].filter(Boolean).join(' · ') || '地区信息未知'}</small></span>{sameLocation(item, current) && <em>当前</em>}<ChevronRight size={15} /></button>) : !error && <div className="weather-search-empty"><CloudSun size={28} /></div>}</div><p className="weather-provider">天气与地区数据由 Open-Meteo 提供</p></DialogContent></Dialog>
 }
 
 function sameLocation(a: WeatherLocation, b: WeatherLocation) { return a.latitude === b.latitude && a.longitude === b.longitude }

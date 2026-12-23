@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Minus, Plus, RefreshCcw, X } from 'lucide-react'
 import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 
 interface ImageViewerProps {
   open: boolean
@@ -49,10 +49,10 @@ export function ImageViewer({ open, onOpenChange, src, originalSrc, alt }: Image
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="image-viewer-dialog" size="xl" mobileSize="fullscreen" showCloseButton={false}>
+      <DialogContent aria-describedby={undefined} className="image-viewer-dialog" size="xl" mobileSize="fullscreen" showCloseButton={false}>
         <div className="image-viewer-toolbar">
           <DialogTitle title={alt}>{alt}</DialogTitle>
-          <DialogDescription className="sr-only">可缩放并拖动查看图片细节。</DialogDescription>
+
           <div className="image-viewer-controls">
             <span aria-live="polite">{Math.round(scale * 100)}%</span>
             <Button variant="ghost" size="icon" aria-label="缩小图片" title="缩小" disabled={scale <= MIN_SCALE} onClick={() => updateScale(scale - SCALE_STEP)}><Minus /></Button>
@@ -94,7 +94,7 @@ export function ImageViewer({ open, onOpenChange, src, originalSrc, alt }: Image
             ? <img src={displayedSrc} alt={alt} draggable={false} style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})` }} />
             : <span className="image-viewer-loading"><RefreshCcw className="spin" />正在生成清晰预览…</span>}
         </div>
-        <p className="image-viewer-help">滚轮缩放 · 双击切换 · 放大后拖动</p>
+
       </DialogContent>
     </Dialog>
   )
