@@ -17,6 +17,7 @@ export const snapshotSectionKeys = [
   'pomodoro',
   'countdowns',
   'clipboardSnippets',
+  'nzPlan',
   'bodyRecords',
   'launcherLinks',
   'birthdays',

@@ -70,6 +70,7 @@ export function createDefaultSnapshot(): AppSnapshot {
     },
     countdowns: [],
     clipboardSnippets: [],
+    nzPlan: null,
     bodyRecords: [],
     launcherLinks: [],
     birthdays: normalizeBirthdays(),

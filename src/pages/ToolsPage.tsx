@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Dumbbell,
+  Orbit,
   Cake,
   Check,
   Archive,
@@ -47,6 +48,7 @@ import { Textarea } from "../components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { usePersistentState } from "../lib/usePersistentState";
 import { isAndroid } from "../platform/environment";
+import { NzTool } from "../components/NzTool";
 import { BodyTool } from "../components/BodyTool";
 import { BirthdayTool } from '../components/BirthdayTool';
 import { AudioEditor } from "../components/AudioEditor";
@@ -68,6 +70,7 @@ const toolCards = [
   { id: "music-toolbox", category: "媒体与文件", title: "音乐工具箱", icon: Music, accent: "blue" },
   { id: "conversion", category: "媒体与文件", title: "格式转换", icon: ArrowLeftRight, accent: "blue" },
   { id: "body", category: "日常助手", title: "身材记录", icon: Dumbbell, accent: "green" },
+  { id: "nz", category: "日常助手", title: "nz 计划", icon: Orbit, accent: "lilac" },
   { id: "birthdays", category: "日常助手", title: "生日通知", icon: Cake, accent: "rose" },
   {
     id: "clipboard",
@@ -176,6 +179,7 @@ export function ToolsPage({
         />
       )}
       {view === "conversion" && <FormatConverter />}
+      {view === "nz" && <NzTool onBody={() => onViewChange("body")} />}
       {view === "body" && <BodyTool />}
       {view === "birthdays" && <BirthdayTool />}
     </section>
