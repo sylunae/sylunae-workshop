@@ -2960,3 +2960,31 @@ html[data-platform='android'] .image-refresh { display: none; }
   html[data-platform='android'] .music-page { --music-player-clearance: calc(144px + env(safe-area-inset-bottom)); }
   html[data-platform='android'] .white-noise-page { padding-bottom: 180px; }
 }
+
+.body-tool { display: grid; gap: 26px; max-width: 1120px; margin-inline: auto; }
+.body-heading, .body-card > span, .body-history > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.body-heading h2 { font-size: 22px; font-weight: 650; margin: 0; }
+.body-heading p, .body-history p, .body-history time { color: var(--muted-text); font-size: 14px; margin: 4px 0 0; }
+.body-tool h3, .body-history h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+.body-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.body-card { display: grid; align-content: start; gap: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); text-align: left; font-size: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.body-card:hover, .body-card:focus-visible { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 4%, var(--surface)); }
+.body-card svg, .body-card > span:not(:first-child) { color: var(--muted-text); }
+.body-card > span:nth-child(2) { justify-content: flex-start; align-items: baseline; }
+.body-card strong { font-size: 26px; line-height: 1.2; color: var(--text); }
+.body-card > span:last-child { font-size: 14px; gap: 4px; }
+.body-scroll { max-height: 54dvh; overflow-y: auto; padding: 4px; }
+.body-fields { display: grid; grid-template-columns: minmax(92px, 1.1fr) repeat(2, minmax(0, 1fr)); gap: 10px; align-items: center; margin-bottom: 10px; }
+.body-fields:first-child { color: var(--muted-text); }
+.body-history { margin-top: 22px; }
+.body-history > div { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  .body-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .body-card { padding: 13px; gap: 10px; }
+}
+@media (max-width: 540px) {
+  .body-grid { gap: 8px; }
+  .body-heading p { max-width: 13em; }
+  .body-card time { width: 100%; }
+  .body-fields { gap: 6px; }
+}

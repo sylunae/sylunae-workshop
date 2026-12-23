@@ -145,6 +145,7 @@ function normalize(snapshot: Partial<AppSnapshot> | undefined): AppSnapshot {
     clipboardSnippets: (snapshot.clipboardSnippets ?? []).map(({ id, title, content, copyCount, createdAt, updatedAt }) => ({
       id, title, content, copyCount: copyCount ?? 0, createdAt, updatedAt,
     })),
+      bodyRecords: snapshot.bodyRecords ?? [],
       launcherLinks: snapshot.launcherLinks ?? [],
     birthdays: normalizeBirthdays(snapshot.birthdays),
       imageLibrary,

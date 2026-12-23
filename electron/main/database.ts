@@ -106,6 +106,7 @@ function normalizeSnapshot(parsed: Partial<AppSnapshot>): AppSnapshot {
     pomodoro: { ...defaults.pomodoro, ...parsed.pomodoro },
     countdowns: normalizeCountdowns(parsed.countdowns ?? [], imageLibrary.assets),
     clipboardSnippets: parsed.clipboardSnippets ?? [],
+    bodyRecords: parsed.bodyRecords ?? [],
     launcherLinks: parsed.launcherLinks ?? [],
     birthdays: normalizeBirthdays(parsed.birthdays),
     imageLibrary,

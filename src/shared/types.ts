@@ -580,6 +580,7 @@ export interface AppSnapshot {
   pomodoro: PomodoroState
   countdowns: CountdownEvent[]
   clipboardSnippets: ClipboardSnippet[]
+  bodyRecords: import('./bodyRecords').BodyRecord[]
   launcherLinks: LauncherLink[]
   birthdays: BirthdayState
 }

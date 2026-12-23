@@ -12,6 +12,7 @@ export const workspacePaths = {
     image: '/tools/image',
     'image-search': '/tools/image-search',
     audio: '/tools/audio',
+    body: '/tools/body',
     birthdays: '/tools/birthdays',
     conversion: '/tools/conversion',
     'music-toolbox': '/tools/music-toolbox',

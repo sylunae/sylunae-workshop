@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  Dumbbell,
   Cake,
   Check,
   Archive,
@@ -46,6 +47,7 @@ import { Textarea } from "../components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { usePersistentState } from "../lib/usePersistentState";
 import { isAndroid } from "../platform/environment";
+import { BodyTool } from "../components/BodyTool";
 import { BirthdayTool } from '../components/BirthdayTool';
 import { AudioEditor } from "../components/AudioEditor";
 import { ImageProcessor } from "../components/ImageProcessor";
@@ -65,6 +67,7 @@ const toolCards = [
   { id: "translation", category: "文本与语言", title: "翻译", icon: Languages, accent: "blue" },
   { id: "music-toolbox", category: "媒体与文件", title: "音乐工具箱", icon: Music, accent: "blue" },
   { id: "conversion", category: "媒体与文件", title: "格式转换", icon: ArrowLeftRight, accent: "blue" },
+  { id: "body", category: "日常助手", title: "身材记录", icon: Dumbbell, accent: "green" },
   { id: "birthdays", category: "日常助手", title: "生日通知", icon: Cake, accent: "rose" },
   {
     id: "clipboard",
@@ -173,6 +176,7 @@ export function ToolsPage({
         />
       )}
       {view === "conversion" && <FormatConverter />}
+      {view === "body" && <BodyTool />}
       {view === "birthdays" && <BirthdayTool />}
     </section>
   );

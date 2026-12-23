@@ -17,6 +17,7 @@ export const snapshotSectionKeys = [
   'pomodoro',
   'countdowns',
   'clipboardSnippets',
+  'bodyRecords',
   'launcherLinks',
   'birthdays',
 ] as const satisfies readonly (keyof AppSnapshot)[]
