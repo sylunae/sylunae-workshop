@@ -107,6 +107,7 @@ function normalizeSnapshot(parsed: Partial<AppSnapshot>): AppSnapshot {
     countdowns: normalizeCountdowns(parsed.countdowns ?? [], imageLibrary.assets),
     clipboardSnippets: parsed.clipboardSnippets ?? [],
     nzPlan: parsed.nzPlan ?? null,
+    bodyProfile: parsed.bodyProfile ?? null,
     bodyRecords: parsed.bodyRecords ?? [],
     launcherLinks: parsed.launcherLinks ?? [],
     birthdays: normalizeBirthdays(parsed.birthdays),

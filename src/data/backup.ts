@@ -1,5 +1,5 @@
 import { nzPlanSchema } from '../shared/nzPlan'
-import { bodyRecordsSchema } from '../shared/bodyRecords'
+import { bodyProfileSchema, bodyRecordsSchema } from '../shared/bodyRecords'
 import { z } from 'zod'
 import type { AppSettings, AppSnapshot, BackupEnvelope, PartialBackupEnvelope, PartialBackupSection } from '../shared/types'
 import { defaultHomeQuickActions, homeQuickActionIds, maxHomeQuickActions, normalizeHomeQuickActions } from '../shared/homeQuickActions'
@@ -122,6 +122,7 @@ const envelopeSchema = z.object({
     countdowns: z.array(countdownSchema).optional().default([]),
     clipboardSnippets: z.array(clipboardSchema).optional().default([]),
     nzPlan: nzPlanSchema.nullable().default(null),
+    bodyProfile: bodyProfileSchema.nullable().default(null),
     bodyRecords: bodyRecordsSchema.default([]),
     launcherLinks: z.array(launcherSchema).optional().default([]),
     birthdays: birthdaySchema,
@@ -138,7 +139,7 @@ const partialPayloadSchemas: Record<PartialBackupSection, z.ZodType> = {
   notes: z.object({ folders: z.array(folderSchema), notes: z.array(noteSchema) }),
   music: z.object({ tracks: z.array(trackSchema), albums: z.array(albumSchema) }),
   collection: z.object({ bangumi: z.object({ username: z.string(), items: z.array(bangumiItemSchema), syncedAt: timestamp }).nullable(), bangumiUsername: z.string(), collectionExtras: collectionExtrasSchema.optional() }),
-  tools: z.object({ nzPlan: nzPlanSchema.nullable().optional(), bodyRecords: bodyRecordsSchema.optional(), birthdays: birthdaySchema, clipboardSnippets: z.array(clipboardSchema), launcherLinks: z.array(launcherSchema), imageLibrary: imageLibrarySchema }),
+  tools: z.object({ nzPlan: nzPlanSchema.nullable().optional(), bodyProfile: bodyProfileSchema.nullable().optional(), bodyRecords: bodyRecordsSchema.optional(), birthdays: birthdaySchema, clipboardSnippets: z.array(clipboardSchema), launcherLinks: z.array(launcherSchema), imageLibrary: imageLibrarySchema }),
   settings: settingsSchema,
 }
 
@@ -163,7 +164,7 @@ export function createPartialBackup(snapshot: AppSnapshot, section: PartialBacku
     notes: (({ folders, notes }) => ({ folders, notes }))(snapshot),
     music: (({ tracks, albums }) => ({ tracks, albums }))(snapshot),
     collection: { bangumi: snapshot.bangumi, bangumiUsername: snapshot.settings.bangumiUsername, collectionExtras: snapshot.collectionExtras },
-    tools: (({ clipboardSnippets, launcherLinks, imageLibrary, birthdays, nzPlan, bodyRecords }) => ({ clipboardSnippets, launcherLinks, imageLibrary, birthdays, nzPlan, bodyRecords }))(snapshot),
+    tools: (({ clipboardSnippets, launcherLinks, imageLibrary, birthdays, nzPlan, bodyProfile, bodyRecords }) => ({ clipboardSnippets, launcherLinks, imageLibrary, birthdays, nzPlan, bodyProfile, bodyRecords }))(snapshot),
     settings: snapshot.settings,
   }
   return { format: 'siyue-workshop-partial-backup', version: 1, section, exportedAt: new Date().toISOString(), payload: payload[section] }
@@ -191,7 +192,7 @@ export function applyPartialBackup(current: AppSnapshot, backup: PartialBackupEn
       const payload = backup.payload as { bangumi: AppSnapshot['bangumi']; bangumiUsername: string; collectionExtras?: AppSnapshot['collectionExtras'] }
       return { ...current, bangumi: payload.bangumi, collectionExtras: payload.collectionExtras ?? current.collectionExtras, settings: { ...current.settings, bangumiUsername: payload.bangumiUsername, updatedAt } }
     }
-    case 'tools': return { ...current, ...(backup.payload as Pick<AppSnapshot, 'clipboardSnippets' | 'launcherLinks' | 'imageLibrary' | 'birthdays' | 'nzPlan' | 'bodyRecords'>) }
+    case 'tools': return { ...current, ...(backup.payload as Pick<AppSnapshot, 'clipboardSnippets' | 'launcherLinks' | 'imageLibrary' | 'birthdays' | 'nzPlan' | 'bodyProfile' | 'bodyRecords'>) }
     case 'settings': return { ...current, settings: { ...(backup.payload as AppSettings), updatedAt } }
   }
 }

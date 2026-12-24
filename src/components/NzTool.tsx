@@ -70,7 +70,7 @@ function Planner({ today, plan, save, onBody }: {
   return <div className="body-tool nz-tool">
     <div className="body-heading">
       <h2>nz 计划</h2>
-      <Button asChild variant="outline" size="sm">
+      <Button asChild variant="outline">
         <WorkspaceLink href={workspaceHref('tools', 'body')} onNavigate={onBody}><Dumbbell />身材记录</WorkspaceLink>
       </Button>
     </div>
@@ -88,17 +88,17 @@ function Planner({ today, plan, save, onBody }: {
       </TabsList>
       <TabsContent value="daily">
         <div className="nz-nav">
-          <button className="icon-button" aria-label="前一天" disabled={date <= plan.start} onClick={() => openDay(dayAt(date, -1))}><ChevronLeft /></button>
+          <Button variant="ghost" size="icon" aria-label="前一天" disabled={date <= plan.start} onClick={() => openDay(dayAt(date, -1))}><ChevronLeft /></Button>
           <strong>{date} · 第 {n} 天</strong>
-          <button className="icon-button" aria-label="后一天" disabled={n >= limit} onClick={() => openDay(dayAt(date, 1))}><ChevronRight /></button>
-          {selected && <Button variant="ghost" size="sm" onClick={() => openDay(today)}>今天</Button>}
+          <Button variant="ghost" size="icon" aria-label="后一天" disabled={n >= limit} onClick={() => openDay(dayAt(date, 1))}><ChevronRight /></Button>
+          {selected && <Button variant="ghost" onClick={() => openDay(today)}>今天</Button>}
         </div>
         <div className="nz-layout">
           <section className="nz-panel">
             <div className="nz-line">
               <h3><Target size={18} />{stage}</h3>
               <span>{count} / {required.length}</span>
-              <button className="icon-button" aria-label="编辑专项与复盘" onClick={() => edit(date)}><Pencil size={16} /></button>
+              <Button variant="ghost" size="icon" aria-label="编辑专项与复盘" onClick={() => edit(date)}><Pencil /></Button>
             </div>
             <Progress aria-label="日程进度" value={100 * count / required.length} />
             {tasks.map(([key, label], index) => <label className="nz-row" key={key}>
@@ -146,7 +146,7 @@ function Planner({ today, plan, save, onBody }: {
           const level = plan.levels[name] ?? 0
           return <section key={name} className="nz-panel">
             <div className="nz-line"><h3>{name}</h3><span>Lv.{level}</span></div>
-            {level < 5 && <Button variant="outline" size="sm" onClick={() => {
+            {level < 5 && <Button variant="outline" onClick={() => {
               suggest(name + ' · ' + (level ? steps[level - 1] : '初次练习'))
               edit(today)
             }}>安排到今天</Button>}

@@ -18,6 +18,7 @@ export const snapshotSectionKeys = [
   'countdowns',
   'clipboardSnippets',
   'nzPlan',
+  'bodyProfile',
   'bodyRecords',
   'launcherLinks',
   'birthdays',

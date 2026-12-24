@@ -581,6 +581,7 @@ export interface AppSnapshot {
   countdowns: CountdownEvent[]
   clipboardSnippets: ClipboardSnippet[]
   nzPlan: import('./nzPlan').NzPlan | null
+  bodyProfile: import('./bodyRecords').BodyProfile | null
   bodyRecords: import('./bodyRecords').BodyRecord[]
   launcherLinks: LauncherLink[]
   birthdays: BirthdayState

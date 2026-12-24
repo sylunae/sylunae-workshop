@@ -15,10 +15,11 @@ interface DatePickerProps {
   ariaLabel?: string
   className?: string
   disabled?: boolean
+  yearDropdown?: boolean
   invalid?: boolean
 }
 
-export function DatePicker({ value, onChange, min, max, placeholder = '选择日期', ariaLabel = '选择日期', className, disabled = false, invalid = false }: DatePickerProps) {
+export function DatePicker({ value, onChange, min, max, placeholder = '选择日期', ariaLabel = '选择日期', className, disabled = false, yearDropdown = false, invalid = false }: DatePickerProps) {
   const [open, setOpen] = useState(false)
   const selected = parseLocalDate(value)
   const minimum = parseLocalDate(min ?? '')
@@ -36,6 +37,9 @@ export function DatePicker({ value, onChange, min, max, placeholder = '选择日
       <Calendar
         mode="single"
         locale={zhCN}
+        captionLayout={yearDropdown ? "dropdown" : "label"}
+        startMonth={yearDropdown ? new Date(1900, 0) : undefined}
+        endMonth={yearDropdown ? maximum : undefined}
         selected={selected}
         defaultMonth={selected ?? minimum ?? new Date()}
         disabled={(date) => Boolean((minimum && date < minimum) || (maximum && date > maximum))}

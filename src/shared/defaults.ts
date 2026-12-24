@@ -71,6 +71,7 @@ export function createDefaultSnapshot(): AppSnapshot {
     countdowns: [],
     clipboardSnippets: [],
     nzPlan: null,
+    bodyProfile: null,
     bodyRecords: [],
     launcherLinks: [],
     birthdays: normalizeBirthdays(),
