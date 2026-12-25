@@ -2024,8 +2024,11 @@ input[type='range'] { height: 3px; accent-color: var(--brand); }
 .note-directory .search-box { flex: none; background: var(--surface); }
 .note-directory .search-box > svg { flex: none; }
 .note-directory .search-box .icon-button { flex: none; width: 24px; height: 26px; }
-.note-directory > button { justify-content: flex-start; height: var(--control-height); padding-inline: 10px; }
-.note-directory-new { color: var(--brand); }
+.note-directory-actions, .note-spacing-setting { display: flex; align-items: center; gap: 8px; }
+.note-directory > button, .note-directory-actions .note-directory-new { justify-content: flex-start; height: var(--control-height); padding-inline: 10px; }
+.note-directory-new { flex: 1; color: var(--brand); }
+.note-spacing-setting { justify-content: space-between; cursor: pointer; }
+.note-spacing-setting small { display: block; margin-top: 4px; color: var(--muted-text); font-size: 14px; }
 .note-directory-trash { color: var(--muted-text); }
 .virtual-note-list { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; }
 .note-tree-group, .note-tree-item { display: flex; height: var(--note-row-height); width: 100%; align-items: center; }

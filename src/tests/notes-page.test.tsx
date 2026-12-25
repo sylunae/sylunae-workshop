@@ -290,3 +290,82 @@ it('keeps pending images between text and caption while editing a downloaded not
   expect(instance.view.dom.querySelector('img')).toBeNull()
   expect(instance.getJSON().content?.[1].attrs?.src).toBe(src)
 })
+
+it('spaces only new title and body input, including IME commits, and remembers the switch', async () => {
+  snapshot.notes = [note('spacing', '旧ABC文')]
+  mount()
+  const instance = await editor()
+  function type(text: string) {
+    act(() => {
+      const { view } = instance
+      const { from, to } = view.state.selection
+      const fallback = () => view.state.tr.insertText(text, from, to)
+      if (!view.props.handleTextInput?.(view, from, to, text, fallback)) view.dispatch(fallback())
+    })
+  }
+  type('旧ABC文。')
+  click('笔记本设置')
+  const toggle = screen.getByRole('switch', { name: '中英文之间自动加空格' })
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  fireEvent.click(toggle)
+  fireEvent.keyDown(toggle, { key: 'Escape' })
+  expect(instance.getText()).toBe('旧ABC文。')
+  const title = screen.getByLabelText('笔记标题') as HTMLInputElement
+  expect(title.value).toBe('旧ABC文')
+  fireEvent.input(title, { target: { value: '旧ABC文AI' }, inputType: 'insertText', data: 'AI' })
+  expect(title.value).toBe('旧ABC文 AI')
+  type('这是')
+  for (const letter of 'DDoS') type(letter)
+  expect(instance.getText()).toBe('旧ABC文。这是 DDoS')
+  act(() => { instance.commands.insertContent('攻击') })
+  fireEvent.compositionEnd(instance.view.dom, { data: '攻击' })
+  await waitFor(() => expect(instance.getText()).toBe('旧ABC文。这是 DDoS 攻击'))
+  act(() => { instance.commands.setContent('<p>这是攻击</p>'); instance.commands.setTextSelection(3) })
+  for (const letter of 'DDoS') type(letter)
+  expect(instance.getText()).toBe('这是 DDoS 攻击')
+  act(() => { instance.commands.deleteRange({ from: 3, to: 4 }) })
+  expect(instance.getText()).toBe('这是DDoS 攻击')
+  cleanup()
+  mount()
+  await editor()
+  click('笔记本设置')
+  expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true')
+})
+
+it('toggles highlights on selections and keeps each color when reopening a note', async () => {
+  snapshot.notes = [note('highlight', 'Highlights')]
+  mount()
+  const instance = await editor()
+  act(() => { instance.commands.setContent('<p><strong>重点</strong>和细节</p>') })
+  async function selectText(from: number, to: number) {
+    act(() => {
+      instance.view.dom.focus()
+      instance.commands.setTextSelection({ from, to })
+    })
+    return screen.findByRole('button', { name: '高光' })
+  }
+  const button = await selectText(1, 3)
+  fireEvent.click(button)
+  expect(button.getAttribute('aria-pressed')).toBe('true')
+  expect(instance.view.dom.querySelector('mark')?.dataset.color).toBe('#ffff00')
+  fireEvent.click(button)
+  expect(instance.view.dom.querySelector('mark')).toBeNull()
+  expect(instance.view.dom.querySelector('strong')?.textContent).toBe('重点')
+  fireEvent.click(button)
+  click('笔记本设置')
+  const picker = screen.getByLabelText('高光颜色')
+  fireEvent.change(picker, { target: { value: '#123456' } })
+  fireEvent.keyDown(picker, { key: 'Escape' })
+  fireEvent.click(await selectText(4, 6))
+  expect(instance.getMarkdown()).toContain('data-color="#123456"')
+  act(() => { instance.view.dom.blur() })
+  await waitFor(() => expect(snapshot.notes[0].content).toEqual(instance.getJSON()))
+  cleanup()
+  mount()
+  const reopened = await editor()
+  const marks = [...reopened.view.dom.querySelectorAll('mark')]
+  expect(marks.map(mark => [mark.textContent, mark.dataset.color])).toEqual([['重点', '#ffff00'], ['细节', '#123456']])
+  expect(marks[1].style.color).toBe('rgb(255, 255, 255)')
+  click('笔记本设置')
+  expect(screen.getByLabelText('高光颜色')).toHaveProperty('value', '#123456')
+})

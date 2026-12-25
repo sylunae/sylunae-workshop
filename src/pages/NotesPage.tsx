@@ -14,7 +14,7 @@ import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import { TableKit } from '@tiptap/extension-table'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
-import { ArchiveRestore, Bold, CheckSquare, ChevronRight, ChevronsUpDown, Code2, Columns3, Download, ExternalLink, Folder, FolderPlus, Heading2, ImagePlus, Italic, Link2, List, ListOrdered, MoreHorizontal, NotebookPen, PanelLeft, Pin, PinOff, Plus, Quote, Rows3, Search, Sigma, Strikethrough, Table2, Trash2, Undo2, Upload, X } from 'lucide-react'
+import { ArchiveRestore, Bold, CheckSquare, ChevronRight, ChevronsUpDown, Code2, Columns3, Download, ExternalLink, Folder, FolderPlus, Heading2, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, MoreHorizontal, NotebookPen, PanelLeft, Pin, PinOff, Plus, Quote, Rows3, Search, Settings2, Sigma, Strikethrough, Table2, Trash2, Undo2, Upload, X } from 'lucide-react'
 import { NodeSelection } from '@tiptap/pm/state'
 import { useAppStore } from '../app/AppStore'
 import type { Note, NoteFolder } from '../shared/types'
@@ -27,7 +27,7 @@ import { PromptDialog } from '../components/PromptDialog'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog'
 import { Textarea } from '../components/ui/textarea'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '../components/ui/sheet'
 import { MarkdownPaste } from '../editor/markdownPaste'
@@ -38,6 +38,9 @@ import { applyNoteLink, noteLinkAtSelection, removeNoteLink } from '../editor/no
 import { LinkBookmark } from '../editor/linkBookmark'
 import { isImageNodeSelection, NoteImage, readImageFile } from '../editor/noteImage'
 import { markdownExport, markdownFileName, splitMarkdownNote } from '../editor/noteMarkdown'
+import { Switch } from '../components/ui/switch'
+import { defaultHighlightColor, highlightColor, NoteHighlight } from '../editor/noteHighlight'
+import { spaceNoteComposition, spaceNoteInput, spaceTitleInput } from '../editor/noteSpacing'
 import { usePersistentState } from '../lib/usePersistentState'
 
 type FolderFilter = 'all' | 'trash' | 'unfiled' | `folder:${string}`
@@ -54,6 +57,9 @@ export function NotesPage({ createOnOpen = false }: { createOnOpen?: boolean }) 
 }
 
 const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEpoch, update, createOnOpen }: { notes: Note[]; folders: import('../shared/types').NoteFolder[]; snapshotEpoch: number; update: ReturnType<typeof useAppStore>['update']; createOnOpen: boolean }) {
+  const [savedColor, setHighlightColor] = usePersistentState('notes.highlightColor', defaultHighlightColor)
+  const markerColor = highlightColor(savedColor)
+  const [autoSpacing, setAutoSpacing] = usePersistentState('notes.autoSpacing', false)
   const [requestedFilter, setFolderFilter] = useState<FolderFilter>('all')
   const activeFolder = folders.find((folder) => folderKey(folder.id) === requestedFilter)
   const folderFilter = requestedFilter.startsWith('folder:') && !activeFolder ? 'all' : requestedFilter
@@ -248,7 +254,26 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
       <Input className="inline-input" aria-label="搜索笔记" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={inTrash ? '搜索回收站' : '搜索笔记'} />
       {query && <button className="icon-button" aria-label="清除搜索" onClick={() => setQuery('')}><X size={16} /></button>}
     </label>
-    <Button className="note-directory-new" variant="ghost" onClick={addNote}><Plus />新建笔记</Button>
+    <div className="note-directory-actions">
+      <Button className="note-directory-new" variant="ghost" onClick={addNote}><Plus />新建笔记</Button>
+      <Dialog>
+        <DialogTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="笔记本设置" title="笔记本设置"><Settings2 /></Button></DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>笔记本设置</DialogTitle>
+          </DialogHeader>
+          <label className="note-spacing-setting">
+            <span>中英间空格</span>
+            <Switch aria-label="中英文之间自动加空格" checked={autoSpacing} onCheckedChange={setAutoSpacing} />
+          </label>
+          <label className="color-field">
+            <input type="color" aria-label="高光颜色" value={markerColor} onChange={(event) => setHighlightColor(event.target.value)} />
+            <span>高光颜色</span>
+            <output>{markerColor.toUpperCase()}</output>
+          </label>
+        </DialogContent>
+      </Dialog>
+    </div>
     <VirtualNoteList rows={rows} selectedId={editorNote?.id ?? null} onSelect={selectFromBrowser}
       resetKey={`${inTrash}:${cleanQuery}`} revealId={cleanQuery ? null : editorNote?.id} />
     <Button variant="ghost" className="note-directory-trash" aria-pressed={inTrash} onClick={() => {
@@ -277,7 +302,7 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
       </div>}
       {editorNote
         ? <NoteEditor key={snapshotEpoch + ":" + editorNote.id}
-            directoryToggle={directoryToggle} note={editorNote} folders={folders} inTrash={inTrash}
+            markerColor={markerColor} autoSpacing={autoSpacing} directoryToggle={directoryToggle} note={editorNote} folders={folders} inTrash={inTrash}
             focusTitle={newNoteId === editorNote.id} onTitleFocused={clearNewNoteFocus}
             onSave={(patch) => {
               saveNote(editorNote.id, patch)
@@ -319,7 +344,7 @@ function NoteSaveStatus({ deletedAt }: { deletedAt: Note['deletedAt'] }) {
   return <span className="note-save-status">{deletedAt ? `删除于 ${formatDate(deletedAt, true)}` : error ? '保存异常' : saving ? '正在保存…' : '自动保存'}</span>
 }
 
-function NoteEditor({ directoryToggle, note, folders, inTrash, focusTitle, onTitleFocused, onSave, onTrash, onRestore, onDestroy }: { directoryToggle: React.ReactNode; note: Note; folders: NoteFolder[]; inTrash: boolean; focusTitle: boolean; onTitleFocused: () => void; onSave: (patch: Partial<Note>) => void; onTrash: () => void; onRestore: () => void; onDestroy: () => void }) {
+function NoteEditor({ markerColor, autoSpacing, directoryToggle, note, folders, inTrash, focusTitle, onTitleFocused, onSave, onTrash, onRestore, onDestroy }: { markerColor: string; autoSpacing: boolean; directoryToggle: React.ReactNode; note: Note; folders: NoteFolder[]; inTrash: boolean; focusTitle: boolean; onTitleFocused: () => void; onSave: (patch: Partial<Note>) => void; onTrash: () => void; onRestore: () => void; onDestroy: () => void }) {
   const [operationError, setOperationError] = useState('')
   const [promptKind, setPromptKind] = useState<'link' | 'image-link' | null>(null)
   const [imageSourceOpen, setImageSourceOpen] = useState(false)
@@ -363,11 +388,18 @@ function NoteEditor({ directoryToggle, note, folders, inTrash, focusTitle, onTit
     // Creating the editor during render can leave a destroyed instance behind
     // when React abandons or replays the initial render (for example on reload).
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ link: false }), Link.configure({ openOnClick: false, autolink: true }), NoteImage.configure({ allowBase64: true }), Placeholder.configure({ placeholder: '输入 / 插入内容' }), TaskList, TaskItem.configure({ nested: true }), TableKit.configure({ table: { resizable: true } }), Details.configure({ persist: true, HTMLAttributes: { class: 'note-details' }, renderToggleButton: ({ element, isOpen, node }) => { const label = node.textContent || '折叠内容'; element.setAttribute('aria-label', isOpen ? `收起：${label}` : `展开：${label}`); element.setAttribute('title', isOpen ? '收起内容' : '展开内容') } }), NoteDetailsSummary, DetailsContent, LinkBookmark, InlineMath, BlockMath, Markdown, MarkdownPaste],
+    extensions: [StarterKit.configure({ link: false }), Link.configure({ openOnClick: false, autolink: true }), NoteHighlight, NoteImage.configure({ allowBase64: true }), Placeholder.configure({ placeholder: '输入 / 插入内容' }), TaskList, TaskItem.configure({ nested: true }), TableKit.configure({ table: { resizable: true } }), Details.configure({ persist: true, HTMLAttributes: { class: 'note-details' }, renderToggleButton: ({ element, isOpen, node }) => { const label = node.textContent || '折叠内容'; element.setAttribute('aria-label', isOpen ? `收起：${label}` : `展开：${label}`); element.setAttribute('title', isOpen ? '收起内容' : '展开内容') } }), NoteDetailsSummary, DetailsContent, LinkBookmark, InlineMath, BlockMath, Markdown, MarkdownPaste],
     content: note.content,
     editable: !inTrash,
     editorProps: {
       attributes: { class: 'tiptap-editor' },
+      handleTextInput: (view, from, to, text) => autoSpacing && spaceNoteInput(view, from, to, text),
+      handleDOMEvents: {
+        compositionend(view, event) {
+          if (autoSpacing) spaceNoteComposition(view, event.data)
+          return false
+        },
+      },
       handleClickOn: (view, _pos, node, nodePos, _event, direct) => {
         if (!direct || inTrash) return false
         const type = node.type.name
@@ -450,6 +482,7 @@ function NoteEditor({ directoryToggle, note, folders, inTrash, focusTitle, onTit
       bold: editor.isActive('bold'),
       italic: editor.isActive('italic'),
       strike: editor.isActive('strike'),
+      highlight: editor.isActive('highlight'),
       heading: editor.isActive('heading', { level: 2 }),
       codeBlock: editor.isActive('codeBlock'),
       code: editor.isActive('code'),
@@ -639,7 +672,19 @@ function NoteEditor({ directoryToggle, note, folders, inTrash, focusTitle, onTit
     <div className="note-writing-scroll" ref={setScrollArea}>
       <div className="note-writing-column">
         <Input ref={titleInput} className="inline-input note-title-input" aria-label="笔记标题" value={titleDraft}
-          disabled={inTrash} onChange={(event) => scheduleTitle(event.target.value)} onBlur={commitTitle}
+          disabled={inTrash} onBlur={commitTitle}
+          onChange={(event) => {
+            const input = event.nativeEvent as InputEvent
+            if (autoSpacing && !input.isComposing && input.inputType === 'insertText') {
+              spaceTitleInput(event.currentTarget, input.data)
+            }
+            scheduleTitle(event.currentTarget.value)
+          }}
+          onCompositionEnd={(event) => {
+            if (!autoSpacing || !event.data) return
+            spaceTitleInput(event.currentTarget, event.data)
+            scheduleTitle(event.currentTarget.value)
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault()
@@ -657,6 +702,11 @@ function NoteEditor({ directoryToggle, note, folders, inTrash, focusTitle, onTit
         onMouseDown={(event) => event.preventDefault()}>
         {action('粗体', <Bold />, () => editor.chain().focus().toggleBold().run(), toolbar.bold)}
         {action('斜体', <Italic />, () => editor.chain().focus().toggleItalic().run(), toolbar.italic)}
+        {action('高光', <Highlighter />, () => {
+          const chain = editor.chain().focus()
+          if (toolbar.highlight) chain.unsetMark('highlight').run()
+          else chain.setMark('highlight', { color: markerColor }).run()
+        }, toolbar.highlight)}
         {action('删除线', <Strikethrough />, () => editor.chain().focus().toggleStrike().run(), toolbar.strike)}
         {action('二级标题', <Heading2 />, () => editor.chain().focus().toggleHeading({ level: 2 }).run(), toolbar.heading)}
         {action(toolbar.link ? '修改链接' : '添加链接', <Link2 />, () => setPromptKind('link'), Boolean(toolbar.link))}
