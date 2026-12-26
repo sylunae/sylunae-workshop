@@ -66,7 +66,7 @@ describe('desktop image output', () => {
     expect(await readdir(state.selected)).toHaveLength(3)
     state.selected = destination
     await call('pick-directory')
-    expect(state.dialog).toHaveBeenLastCalledWith(expect.objectContaining({ defaultPath: join(state.root, 'source') }))
+    expect(state.dialog).toHaveBeenLastCalledWith(expect.objectContaining({ defaultPath: join(state.root, 'pictures') }))
     expect(await call('save-folder')).toEqual({ count: 2, errors: [] })
     expect((await readdir(destination)).sort()).toEqual(['same (1).png', 'same.png'])
     expect((await Promise.all(['same.png', 'same (1).png'].map(async (name) => [...await readFile(join(destination, name))]))).sort()).toEqual([[1, 2, 3], [4, 5]])

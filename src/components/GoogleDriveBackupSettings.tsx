@@ -148,7 +148,7 @@ export function GoogleDriveBackupSettings({ api }: { api: DriveBackupAPI }) {
   })
 
   const repairCover = (issue: CoverIssue, suggested?: string) => void run(async () => {
-    const path = suggested ?? (await window.sylunae?.images.pickFile())?.path
+    const path = suggested ?? (await window.sylunae?.images.pickFile('drive'))?.path
     if (!path) return
     const current = await flush()
     if (!current?.countdowns.some(item => item.id === issue.id && item.coverImagePath === issue.path)) {

@@ -18,6 +18,7 @@ import { useWorkspaceNavigation } from './app/useWorkspaceNavigation'
 import type { WorkspaceView } from './app/workspaceRoutes'
 import { isAndroid, isElectron } from './platform/environment'
 import { App as CapacitorApp } from '@capacitor/app'
+import { grace, type Reminder } from './shared/notifications'
 import { syncAndroidPomodoro } from './platform/reminders'
 
 const MusicPage = lazy(() => import('./pages/MusicPage').then((module) => ({ default: module.MusicPage })))
@@ -155,9 +156,40 @@ export default function App() {
     if (activeTool === 'music') setMusicMounted(true)
   }, [activeTool])
 
+  const pomodoroEnabled = snapshot?.settings.systemNotifications !== false && snapshot?.settings.pomodoroNotifications !== false
+  const catchUp = snapshot?.settings.catchUpNotifications !== false
+  const lastTimer = useRef<Reminder | null>(null)
+  const paused = useRef(Boolean(window.sylunae?.system.reminders))
   useEffect(() => {
-    if (isAndroid && snapshot) void syncAndroidPomodoro(snapshot.pomodoro).catch(() => {})
-  }, [snapshot?.pomodoro.running, snapshot?.pomodoro.endsAt, snapshot?.pomodoro.mode])
+    const desktop = window.sylunae?.system.reminders
+    if (!desktop) return
+    void desktop.configure().then(prefs => { paused.current = prefs.paused }).catch(console.warn)
+    return desktop.subscribe(event => {
+      if (event.type === 'preferences') paused.current = event.value.paused
+    })
+  }, [])
+  useEffect(() => {
+    if (!snapshot) return
+    const timer = snapshot.pomodoro
+    if (isAndroid) {
+      void syncAndroidPomodoro({ ...timer, running: pomodoroEnabled && timer.running }).catch(console.warn)
+      return
+    }
+    const desktop = window.sylunae?.system.reminders
+    if (!desktop) return
+    if (pomodoroEnabled && timer.running && timer.endsAt) {
+      const at = Date.parse(timer.endsAt)
+      lastTimer.current = {
+        key: timer.endsAt, at, expires: at + (catchUp ? 3600000 : grace),
+        title: '丝月工坊 · 番茄钟',
+        body: timer.mode === 'focus' ? '专注结束，休息一下吧。' : '休息结束，开始下一段专注。',
+      }
+    } else if (!pomodoroEnabled || !lastTimer.current || lastTimer.current.at > Date.now()) {
+      lastTimer.current = null
+    }
+    // Keep a completed job until the main process has had a chance to show it.
+    desktop.replace('pomodoro', lastTimer.current ? [lastTimer.current] : [])
+  }, [Boolean(snapshot), snapshot?.pomodoro.running, snapshot?.pomodoro.endsAt, snapshot?.pomodoro.mode, pomodoroEnabled, catchUp])
 
   useEffect(() => setPageScrolled(false), [activeTool, musicSection])
   useEffect(() => {
@@ -180,14 +212,14 @@ export default function App() {
         return { ...state, pomodoro: { ...state.pomodoro, mode: nextMode, completedSessions, secondsRemaining: minutes * 60, running: false, endsAt: null } }
       })
       const focusCompleted = snapshot.pomodoro.mode === 'focus'
+      if (paused.current || Date.now() - Date.parse(snapshot.pomodoro.endsAt!) >= (catchUp ? 3600000 : grace)) return
       playPomodoroAlarm(snapshot.settings.pomodoroAlarmPath)
-      if (window.sylunae && !isAndroid) void window.sylunae.system.notifyPomodoroComplete(focusCompleted)
-      else if (!isAndroid && 'Notification' in window && Notification.permission === 'granted') new Notification('丝月工坊', { body: focusCompleted ? '本轮专注完成，休息一下吧。' : '休息结束，准备开始下一轮专注。' })
+      if (pomodoroEnabled && !window.sylunae && 'Notification' in window && Notification.permission === 'granted') new Notification('丝月工坊', { body: focusCompleted ? '本轮专注完成，休息一下吧。' : '休息结束，准备开始下一轮专注。' })
     }
     tick()
     const id = window.setInterval(tick, 1000)
     return () => clearInterval(id)
-  }, [snapshot?.pomodoro.running, snapshot?.pomodoro.endsAt, snapshot?.pomodoro.mode, update])
+  }, [snapshot?.pomodoro.running, snapshot?.pomodoro.endsAt, snapshot?.pomodoro.mode, pomodoroEnabled, catchUp, snapshot?.settings.pomodoroAlarmPath, update])
 
   if (loading || !snapshot) return <div className="app-loading"><Spinner /><span>正在打开丝月工坊…</span></div>
 

@@ -2024,17 +2024,32 @@ input[type='range'] { height: 3px; accent-color: var(--brand); }
 .note-directory .search-box { flex: none; background: var(--surface); }
 .note-directory .search-box > svg { flex: none; }
 .note-directory .search-box .icon-button { flex: none; width: 24px; height: 26px; }
-.note-directory-actions, .note-spacing-setting { display: flex; align-items: center; gap: 8px; }
-.note-directory > button, .note-directory-actions .note-directory-new { justify-content: flex-start; height: var(--control-height); padding-inline: 10px; }
-.note-directory-new { flex: 1; color: var(--brand); }
+.note-directory-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding-block: 2px 6px; border-bottom: 1px solid var(--line); }
+.note-directory-actions > button { height: var(--control-height); padding-inline: 4px; gap: 5px; font-size: 14px; }
+.note-directory-actions > :only-child { grid-column: 1 / -1; }
+.note-directory-new { color: var(--brand); }
+.note-directory-footer, .note-spacing-setting { display: flex; align-items: center; gap: 8px; }
+.note-directory-footer { flex: none; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted-text); }
+.note-tree-entry { position: relative; display: flex; align-items: center; width: 100%; min-width: 0; height: calc(var(--note-row-height) - 4px); border-radius: var(--control-radius); }
+.virtual-note-list > .note-tree-entry { height: var(--note-row-height); border-block: 2px solid transparent; background-clip: padding-box; }
+.virtual-note-list > .note-tree-entry[data-shortcut='true'] .note-tree-item { padding-inline-start: 28px; }
+.note-tree-entry > .icon-button { flex: 0 0 30px; }
+.note-tree-entry > small { font-size: 13px; color: var(--muted-text); font-variant-numeric: tabular-nums; }
+.note-tree-entry[data-drop-target='true'] { background: var(--accent-soft); outline: 1px dashed var(--accent-deep); outline-offset: -1px; }
+.note-entry-menu { min-width: 164px; }
+.note-entry-menu [role='menuitem'] { min-height: 34px; padding-inline: 10px; gap: 8px; }
+.note-move-list { display: grid; grid-template-columns: minmax(0, 1fr); max-height: 42dvh; overflow-y: auto; }
+.note-move-list > button { justify-content: flex-start; }
+.note-move-list > button > span { flex: 1; text-align: left; }
+.note-move-list > p { text-align: center; color: var(--muted-text); }
 .note-spacing-setting { justify-content: space-between; cursor: pointer; }
 .note-spacing-setting small { display: block; margin-top: 4px; color: var(--muted-text); font-size: 14px; }
 .note-directory-trash { color: var(--muted-text); }
 .virtual-note-list { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; }
 .note-tree-group, .note-tree-item { display: flex; height: var(--note-row-height); width: 100%; align-items: center; }
 .note-tree-group { justify-content: space-between; color: var(--muted-text); font-size: 13px; }
-.note-tree-group > span { padding-inline: 10px; }
-.note-tree-item, .note-tree-folder {
+.note-tree-group > span { padding-inline: 8px; font-weight: 600; }
+.note-tree-item, .note-tree-folder, .note-tree-section {
   min-width: 0;
   gap: 6px;
   border: none;
@@ -2044,7 +2059,10 @@ input[type='range'] { height: 3px; accent-color: var(--brand); }
   font-size: 14px;
   text-align: left;
 }
-.note-tree-item { padding-inline: 30px 10px; }
+.note-tree-item { height: calc(var(--note-row-height) - 4px); padding-inline: 44px 8px; }
+.note-tree-section { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; width: 100%; height: 32px; padding-inline: 8px; color: var(--muted-text); font-size: 13px; font-weight: 600; }
+.note-tree-section[aria-expanded='true'] > svg { transform: rotate(90deg); }
+.note-tree-more { color: var(--muted-text); }
 .note-tree-folder { display: flex; flex: 1; height: 100%; padding: 0 8px; align-items: center; }
 .note-tree-folder > svg { flex: none; color: var(--muted-text); transition: transform .15s ease; }
 .note-tree-folder[aria-expanded='true'] > svg { transform: rotate(90deg); }
@@ -2054,10 +2072,13 @@ input[type='range'] { height: 3px; accent-color: var(--brand); }
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.note-tree-folder:hover, .note-tree-item:hover { background: var(--surface-2); }
-.note-tree-item[aria-current='true'] { background: var(--accent-soft); color: var(--accent-deep); font-weight: 600; }
+.note-tree-entry:hover, .note-tree-section:hover, .note-tree-more:hover { background-color: var(--surface-2); }
+.note-tree-entry:has([aria-current='true']) { background-color: var(--accent-soft); }
+.note-tree-item[aria-current='true'] { color: var(--accent-deep); font-weight: 600; }
 @media (hover: hover) {
-  .note-tree-group:not(:hover, :focus-within) > .icon-button:not([data-state='open']) { opacity: 0; }
+  .note-tree-entry > small { position: absolute; right: 0; width: 30px; text-align: center; pointer-events: none; }
+  .note-tree-entry:is(:hover, :focus-within, :has([data-state='open'])) > small { visibility: hidden; }
+  .note-tree-entry:not(:hover, :focus-within) > .icon-button:not([data-state='open']) { opacity: 0; }
 }
 .notes-browser-sheet[data-side='left'] { width: min(88vw, 320px); padding: 0; gap: 0; }
 .notes-browser-sheet .note-directory { flex: 1; }
@@ -2391,6 +2412,10 @@ input[type='range'] { height: 3px; accent-color: var(--brand); }
 .settings-title h3 { margin: 0 0 2px; font-size: 15px; }
 .settings-title p { margin: 0; color: var(--muted-text); font-size: var(--settings-text-size); }
 .privacy-mode-pane { min-height: 0; }
+.notification-pane { min-height: 0; display: grid; gap: 10px; }
+.notification-pane + .notification-pane { margin-top: 16px; }
+.notification-pane .settings-title { margin-bottom: 6px; }
+.notification-pane .settings-actions { flex-wrap: wrap; }
 .privacy-mode-pane .settings-title { margin-bottom: 16px; }
 .privacy-mode-control { min-height: 64px; padding: 12px 14px; display: flex; align-items: center; gap: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); cursor: pointer; }
 .privacy-mode-control > span { min-width: 0; flex: 1; }

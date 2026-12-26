@@ -58,6 +58,9 @@ export interface DeskCompanionSettings {
 }
 
 export interface AppSettings {
+  systemNotifications?: boolean
+  pomodoroNotifications?: boolean
+  catchUpNotifications?: boolean
   theme: ThemeMode
   themePalettes: ThemePalettes
   privateMode: boolean
@@ -636,7 +639,6 @@ export interface SylunaeAPI {
   imageSearch?: import('./imageSearch').ImageSearchAPI
   formatConversion: import('./conversion').FormatConversionAPI
   imageProcessing: {
-    rememberImport: (file: File) => Promise<void>
     pickFolder: () => Promise<ImageFolderSummary | null>
     scanFolder: (recursive: boolean) => Promise<ImageFolderSummary>
     processFolder: (format: string, level: string, order?: number[]) => Promise<ImageFolderOutput>
@@ -682,7 +684,7 @@ export interface SylunaeAPI {
   }
   images: {
     pick: () => Promise<ImageAsset[]>
-    pickFile: () => Promise<LocalImageReference | null>
+    pickFile: (purpose?: 'drive') => Promise<LocalImageReference | null>
     pickRoot: (recursive: boolean) => Promise<ImageLibraryRoot | null>
     scan: (taskId: string, library: ImageLibraryState, rootId?: string) => Promise<ImageLibraryState>
     cancelScan: (taskId: string) => Promise<void>
@@ -695,9 +697,10 @@ export interface SylunaeAPI {
   }
   backup: {
     exportFile: (contents: string, defaultName?: string) => Promise<boolean>
-    importFile: () => Promise<string | null>
+    importFile: (kind?: 'partial') => Promise<string | null>
   }
   system: {
+    reminders?: import('./notifications').DesktopReminders
     onBeforeClose?: (listener: () => Promise<void>) => () => void
     setTheme?: (theme: 'light' | 'dark', background: string) => Promise<void>
     themeReady: () => void

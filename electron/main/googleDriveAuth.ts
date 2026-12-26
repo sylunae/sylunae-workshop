@@ -1,4 +1,5 @@
-import { app, dialog, safeStorage, shell } from 'electron'
+import { openPicker } from './pickers'
+import { app, safeStorage, shell } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -70,7 +71,7 @@ export class GoogleDriveAuth {
 
   async importDevelopmentClient(): Promise<boolean> {
     if (app.isPackaged) throw new Error('此功能仅适用于桌面开发版。')
-    const selected = await dialog.showOpenDialog({
+    const selected = await openPicker('drive-credentials', {
       title: '选择 Google Cloud 下载的桌面 OAuth 客户端 JSON',
       properties: ['openFile'],
       filters: [{ name: 'Google OAuth 客户端', extensions: ['json'] }],

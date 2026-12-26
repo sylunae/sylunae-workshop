@@ -1,3 +1,4 @@
+import { filePicker } from '../platform/filePicker'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, BookMarked, CalendarClock, ChevronRight, Clipboard, Cloud, CloudLightning, CloudRain, CloudSun, FileText, Image, ImagePlus, Images, ListChecks, MapPin, Music2, NotebookPen, RotateCcw, Search, SlidersHorizontal, Snowflake, Sun, Target, Timer, Trash2 } from 'lucide-react'
 import { useAppStore } from '../app/AppStore'
@@ -272,7 +273,7 @@ function WallpaperSettingsDialog({ open, wallpapers, onOpenChange, onSave }: { o
     <div className="wallpaper-settings-body">
       <div className="wallpaper-settings-list">
         <div className="wallpaper-settings-list-head"><strong>我的壁纸</strong><span>{draft.length} / 5</span></div>
-        <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={(event) => { void addWallpapers(event.target.files); event.currentTarget.value = '' }} />
+        <input ref={inputRef} type="file" onClick={filePicker('wallpaper')} accept="image/*" multiple hidden onChange={(event) => { void addWallpapers(event.target.files); event.currentTarget.value = '' }} />
         <Button type="button" variant="outline" className="wallpaper-add" disabled={draft.length >= 5} onClick={() => inputRef.current?.click()}><ImagePlus size={16} />添加壁纸</Button>
         <div className="wallpaper-settings-items">{draft.map((wallpaper, index) => <div key={wallpaper.id} className={`wallpaper-settings-item ${wallpaper.id === selectedId ? 'active' : ''}`}>
           <button type="button" onClick={() => setSelectedId(wallpaper.id)}><span className="private-media" style={{ backgroundImage: wallpaper.image.startsWith('sylunae-drive:') ? undefined : `url(${JSON.stringify(wallpaper.image)})` }} /><strong>壁纸 {index + 1}{wallpaper.image.startsWith('sylunae-drive:') && ' · 未下载'}</strong></button>

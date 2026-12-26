@@ -1,4 +1,5 @@
-import { app, dialog } from 'electron'
+import { openPicker } from './pickers'
+import { app } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream, existsSync } from 'node:fs'
 import { copyFile, mkdir, rename, stat, unlink } from 'node:fs/promises'
@@ -152,7 +153,7 @@ export function downloadResource(id: string, report: (progress: ResourceDownload
 }
 
 export async function importWhiteNoise(): Promise<ResourceItem | null> {
-  const result = await dialog.showOpenDialog({
+  const result = await openPicker('white-noise', {
     title: '添加白噪音',
     properties: ['openFile'],
     filters: [{ name: '音频文件', extensions: [...AUDIO_EXTENSIONS].map((value) => value.slice(1)) }],

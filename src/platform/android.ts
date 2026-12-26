@@ -1,3 +1,4 @@
+import { backupExportKey } from '../shared/backupPicker'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import type { AppSnapshot, ImageAsset, MusicImportProgress, MusicTrack, ResourceItem, ResourceSummary, SylunaeAPI } from '../shared/types'
@@ -15,8 +16,8 @@ export { decodeBytes, encodeBytes } from './binary'
 
 interface FilesPlugin {
   run<T = Record<string, unknown>>(options: Record<string, unknown>): Promise<T>
-  pick<T>(options: { kind: string; multiple?: boolean }): Promise<{ items: T[] }>
-  exportFile(options: { name: string; contents?: string; path?: string; mime?: string; base64?: boolean }): Promise<{ saved: boolean }>
+  pick<T>(options: { kind: string; operation?: string; multiple?: boolean }): Promise<{ items: T[] }>
+  exportFile(options: { operation?: string; name: string; contents?: string; path?: string; mime?: string; base64?: boolean }): Promise<{ saved: boolean }>
   openExternal(options: { url: string }): Promise<void>
   appearance(options: { dark: boolean; background: string }): Promise<void>
 }
@@ -29,8 +30,8 @@ export async function privateMediaUrl(path: string) {
   const { uri } = await run<{ uri: string }>('uri', { path })
   return Capacitor.convertFileSrc(uri)
 }
-export async function exportAndroidBytes(name: string, bytes: Uint8Array, mime = 'application/octet-stream') {
-  return (await androidFiles.exportFile({ name, contents: encodeBytes(bytes), base64: true, mime })).saved
+export async function exportAndroidBytes(name: string, bytes: Uint8Array, mime = 'application/octet-stream', operation = 'export') {
+  return (await androidFiles.exportFile({ operation, name, contents: encodeBytes(bytes), base64: true, mime })).saved
 }
 async function notify(title: string, body: string) {
   let permissions = await LocalNotifications.checkPermissions()
@@ -95,21 +96,21 @@ export function createAndroidAPI(): SylunaeAPI {
       onImportProgress: (listener) => { importListeners.add(listener); return () => { importListeners.delete(listener) } }, onMediaToolsProgress: noopListener,
       getMediaToolsStatus: async () => ({ ready: false, installing: false, components: [], installedBytes: 0 }),
       installMediaTools: unsupported,
-      relocate: async (id) => { const item = (await androidFiles.pick<MusicTrack>({ kind: 'music', multiple: false })).items[0]; return item ? { ...item, id } : null },
+      relocate: async (id) => { const item = (await androidFiles.pick<MusicTrack>({ kind: 'music', operation: 'music-relocate', multiple: false })).items[0]; return item ? { ...item, id } : null },
       checkPaths, getAudioUrl: privateMediaUrl,
       showInFolder: async (path) => {
         const item = await audioMetadata(path)
         // The system's save picker lets the user export a private file explicitly.
-        await androidFiles.exportFile({ path, name: path.split('/').at(-1) || item.title, mime: 'audio/*' })
+        await androidFiles.exportFile({ operation: 'music-export', path, name: path.split('/').at(-1) || item.title, mime: 'audio/*' })
       },
       readMetadata: async (path) => { const metadata = await audioMetadata(path); return { ...metadata, cover: mediaSource(metadata.cover) } },
       updateMetadata: (input) => run('updateMetadata', { update: { ...input, cover: input.cover.mode === 'replace' ? { ...input.cover, data: encodeBytes(input.cover.data) } : input.cover } }),
     },
     images: {
       pick: pickImages,
-      pickFile: async () => { const item = (await androidFiles.pick<ImageAsset>({ kind: 'image', multiple: false })).items[0]; return item ? { name: item.name, path: item.path } : null },
+      pickFile: async (purpose) => { const item = (await androidFiles.pick<ImageAsset>({ kind: 'image', operation: purpose === 'drive' ? 'drive-image' : 'countdown-image', multiple: false })).items[0]; return item ? { name: item.name, path: item.path } : null },
       pickRoot: unsupported, scan: unsupported, cancelScan: async () => {}, onScanProgress: noopListener, relocateRoot: unsupported,
-      relocateAsset: async (id, library) => { const replacement = (await androidFiles.pick<ImageAsset>({ kind: 'image', multiple: false })).items[0]; return replacement ? { ...library, assets: library.assets.map((asset) => asset.id === id ? { ...replacement, id, collectionIds: asset.collectionIds, createdAt: asset.createdAt } : asset) } : null },
+      relocateAsset: async (id, library) => { const replacement = (await androidFiles.pick<ImageAsset>({ kind: 'image', operation: 'gallery-relocate-image', multiple: false })).items[0]; return replacement ? { ...library, assets: library.assets.map((asset) => asset.id === id ? { ...replacement, id, collectionIds: asset.collectionIds, createdAt: asset.createdAt } : asset) } : null },
       checkPaths, getUrls: urls, getThumbnailUrls: async (requests) => {
         const { uris } = await run<{ uris: Record<string, string> }>('thumbnails', { requests })
         return Object.fromEntries(Object.entries(uris).map(([path, uri]) => [path, uri ? Capacitor.convertFileSrc(uri) : '']))
@@ -120,11 +121,11 @@ export function createAndroidAPI(): SylunaeAPI {
         const path = `exports/${crypto.randomUUID()}.json`, bytes = new TextEncoder().encode(contents)
         try {
           for (let start = 0; start < bytes.length; start += nativeChunkSize) await run('export:append', { path, first: start === 0, data: encodeBytes(bytes.subarray(start, start + nativeChunkSize)) })
-          return (await androidFiles.exportFile({ path, name })).saved
+          return (await androidFiles.exportFile({ path, name, operation: backupExportKey(name) })).saved
         } finally { await run('remove', { path }).catch(() => undefined) }
       },
-      importFile: async () => {
-        const item = (await androidFiles.pick<{ uri: string; name: string }>({ kind: 'backup', multiple: false })).items[0]
+      importFile: async (kind) => {
+        const item = (await androidFiles.pick<{ uri: string; name: string }>({ kind: 'backup', operation: kind === 'partial' ? 'backup-import-partial' : 'backup-import', multiple: false })).items[0]
         if (!item) return null
         try {
           const response = await fetch(Capacitor.convertFileSrc(item.uri))
@@ -171,9 +172,9 @@ export function createAndroidAPI(): SylunaeAPI {
       getPomodoroAlarmUrl: (path) => privateMediaUrl(path),
     },
     imageProcessing: {
-      rememberImport: async () => {}, pickFolder: unsupported, scanFolder: unsupported, processFolder: unsupported, saveFolder: unsupported,
+      pickFolder: unsupported, scanFolder: unsupported, processFolder: unsupported, saveFolder: unsupported,
       getDirectory: async () => '系统文件选择器', pickDirectory: async () => 'system', openDirectory: unsupported,
-      save: async (name, bytes) => { const saved = await exportAndroidBytes(name, new Uint8Array(bytes), `image/${name.split('.').pop()}`); if (!saved) throw new Error('已取消保存'); return name },
+      save: async (name, bytes) => { const saved = await exportAndroidBytes(name, new Uint8Array(bytes), `image/${name.split('.').pop()}`, 'processing-output'); if (!saved) throw new Error('已取消保存'); return name },
     },
     formatConversion: {
       capabilities: async () => ({ ffmpeg: false, office: false, image: ['jpg', 'png', 'webp'] }),
@@ -184,7 +185,7 @@ export function createAndroidAPI(): SylunaeAPI {
         const resultId = crypto.randomUUID(); const name = `${file.name.replace(/\.[^.]+$/, '')}.${target}`
         converted.set(resultId, { name, blob }); return { id: resultId, name, size: blob.size }
       },
-      save: async (ids) => { let count = 0; for (const id of ids) { const item = converted.get(id); if (item && await exportAndroidBytes(item.name, new Uint8Array(await item.blob.arrayBuffer()), item.blob.type || conversionFormats.find((format) => item.name.endsWith(`.${format.id}`))?.mime)) count++ } return count },
+      save: async (ids) => { let count = 0; for (const id of ids) { const item = converted.get(id); if (item && await exportAndroidBytes(item.name, new Uint8Array(await item.blob.arrayBuffer()), item.blob.type || conversionFormats.find((format) => item.name.endsWith(`.${format.id}`))?.mime, ids.length > 1 ? 'conversion-save-all' : 'conversion-save')) count++ } return count },
       release: async (ids) => { ids.forEach((id) => { sourceFiles.delete(id); converted.delete(id) }) }, cancel: async () => {},
     },
   }

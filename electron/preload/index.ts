@@ -69,7 +69,6 @@ const api: SylunaeAPI = {
     cancel: () => ipcRenderer.invoke('conversion:cancel'),
   },
   imageProcessing: {
-    rememberImport: (file) => ipcRenderer.invoke('image-processing:remember-import', webUtils.getPathForFile(file)),
     pickFolder: () => ipcRenderer.invoke('image-processing:pick-folder'),
     scanFolder: (recursive) => ipcRenderer.invoke('image-processing:scan-folder', recursive),
     processFolder: (format, level, order) => ipcRenderer.invoke('image-processing:process-folder', format, level, order),
@@ -127,7 +126,7 @@ const api: SylunaeAPI = {
   },
   images: {
     pick: () => ipcRenderer.invoke('images:pick'),
-    pickFile: () => ipcRenderer.invoke('images:pick-file'),
+    pickFile: (purpose) => ipcRenderer.invoke('images:pick-file', purpose),
     pickRoot: (recursive) => ipcRenderer.invoke('images:pick-root', recursive),
     scan: (taskId, library, rootId) => ipcRenderer.invoke('images:scan', taskId, library, rootId),
     cancelScan: (taskId) => ipcRenderer.invoke('images:cancel-scan', taskId),
@@ -144,9 +143,19 @@ const api: SylunaeAPI = {
   },
   backup: {
     exportFile: (contents, defaultName) => ipcRenderer.invoke('backup:export', contents, defaultName),
-    importFile: () => ipcRenderer.invoke('backup:import'),
+    importFile: (kind) => ipcRenderer.invoke('backup:import', kind),
   },
   system: {
+    reminders: {
+      configure: (patch) => ipcRenderer.invoke('reminders:configure', patch),
+      replace: (source, jobs) => ipcRenderer.send('reminders:replace', source, jobs),
+      test: () => ipcRenderer.invoke('reminders:test'),
+      subscribe: (listener) => {
+        const handler = (_event: Electron.IpcRendererEvent, message: Parameters<typeof listener>[0]) => listener(message)
+        ipcRenderer.on('reminders:event', handler)
+        return () => ipcRenderer.removeListener('reminders:event', handler)
+      },
+    },
     onBeforeClose: (listener) => {
       const handler = () => {
         void listener().catch(() => undefined).finally(() => ipcRenderer.send('system:close-ready'))

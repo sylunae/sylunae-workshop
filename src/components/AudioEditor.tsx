@@ -1,3 +1,4 @@
+import { filePicker } from '../platform/filePicker'
 import { saveBlob } from '../platform/saveFile'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
@@ -263,7 +264,7 @@ export function AudioEditor() {
     window.setTimeout(async () => {
       try {
         const blob = encodeWav(buffer, selection[0], selection[1], volume / 100, fadeIn, fadeOut);
-        await saveBlob(`${safeBaseName(file.name)}-剪辑.wav`, blob);
+        await saveBlob(`${safeBaseName(file.name)}-剪辑.wav`, blob, 'audio-export');
       } catch {
         setError("导出失败，音频可能过长或设备内存不足。请缩短选区后重试。");
       } finally {
@@ -311,7 +312,7 @@ export function AudioEditor() {
         >
           <input
             ref={inputRef}
-            type="file"
+            type="file" onClick={filePicker('audio-edit')}
             accept="audio/*,.flac"
             hidden
             onChange={(event) => {
@@ -339,7 +340,7 @@ export function AudioEditor() {
               </Button>
               <input
                 ref={inputRef}
-                type="file"
+                type="file" onClick={filePicker('audio-edit')}
                 accept="audio/*,.flac"
                 hidden
                 onChange={(event) => {

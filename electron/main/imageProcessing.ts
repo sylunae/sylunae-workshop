@@ -1,4 +1,5 @@
-import { app, dialog, ipcMain, shell } from 'electron'
+import { openPicker } from './pickers'
+import { app, ipcMain, shell } from 'electron'
 import { copyFile, mkdir, mkdtemp, open, readFile, readdir, rename, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative } from 'node:path'
 
@@ -7,7 +8,7 @@ import type { ImageFolderSummary } from '../../src/shared/types'
 
 import { imageDownloadNames, type ImageNamingRule } from '../../src/shared/imageNaming'
 
-let lastImport = ''
+let legacyImport = ''
 let sourceFolder = ''
 let sources: string[] = []
 let generated: { path: string; name: string }[] = []
@@ -21,11 +22,15 @@ async function getDirectory() {
   if (directory) return directory
   try {
     const settings = JSON.parse(await readFile(settingsPath(), 'utf8'))
-    if (typeof settings.lastImport === 'string') lastImport = settings.lastImport
+    if (typeof settings.lastImport === 'string') legacyImport = settings.lastImport
     if (typeof settings.directory === 'string' && settings.directory) directory = settings.directory
   } catch { /* First use or damaged preferences use the default directory. */ }
   directory ??= join(app.getPath('pictures'), '丝月工坊', '图片处理')
   return directory
+}
+
+async function initialFolder(path: string | null) {
+  return path && await stat(path).then(info => info.isDirectory(), () => false) ? path : app.getPath('pictures')
 }
 
 async function clearStaging() {
@@ -35,18 +40,6 @@ async function clearStaging() {
   await rmdir(staging)
   staging = ''
   generated = []
-}
-
-async function rememberImport(path: string) {
-  await getDirectory()
-  const write = settingsWrite.catch(() => {}).then(async () => {
-    const temporary = `${settingsPath()}.tmp`
-    await writeFile(temporary, JSON.stringify({ directory, lastImport: path }), 'utf8')
-    await rename(temporary, settingsPath())
-    lastImport = path
-  })
-  settingsWrite = write
-  await write
 }
 
 async function scanFolder(recursive: boolean, selectedFolder = sourceFolder): Promise<ImageFolderSummary> {
@@ -80,17 +73,12 @@ export function registerImageProcessing(cleanOtherTools?: () => Promise<void>) {
     event.preventDefault()
     void Promise.allSettled([clearStaging(), cleanOtherTools?.()]).finally(() => app.quit())
   })
-  ipcMain.handle('image-processing:remember-import', async (_event, path: unknown) => {
-    if (typeof path === 'string' && path && (await stat(path)).isFile()) await rememberImport(dirname(path))
-  })
   ipcMain.handle('image-processing:pick-folder', async () => {
     if (folderBusy) throw new Error('正在处理，请稍候')
     await getDirectory()
-    const selected = await dialog.showOpenDialog({ title: '选择待处理图片文件夹', defaultPath: lastImport || app.getPath('pictures'), properties: ['openDirectory'] })
+    const selected = await openPicker('processing-folder', { title: '选择待处理图片文件夹', defaultPath: await initialFolder(legacyImport), properties: ['openDirectory'] })
     if (selected.canceled || !selected.filePaths[0]) return null
-    const summary = await scanFolder(false, selected.filePaths[0])
-    await rememberImport(summary.path)
-    return summary
+    return scanFolder(false, selected.filePaths[0])
   })
   ipcMain.handle('image-processing:scan-folder', async (_event, recursive: unknown) => {
     if (folderBusy || typeof recursive !== 'boolean') throw new Error('无法扫描文件夹')
@@ -147,12 +135,12 @@ export function registerImageProcessing(cleanOtherTools?: () => Promise<void>) {
   ipcMain.handle('image-processing:pick-directory', async () => {
     await getDirectory()
     await settingsWrite.catch(() => {})
-    const selected = await dialog.showOpenDialog({ title: '下载图片到文件夹', defaultPath: lastImport || directory || app.getPath('pictures'), properties: ['openDirectory', 'createDirectory'] })
+    const selected = await openPicker('processing-output', { title: '下载图片到文件夹', defaultPath: await initialFolder(directory), properties: ['openDirectory', 'createDirectory'] })
     if (selected.canceled || !selected.filePaths[0]) return null
     const path = selected.filePaths[0]
     const write = settingsWrite.catch(() => {}).then(async () => {
       const temporary = `${settingsPath()}.tmp`
-      await writeFile(temporary, JSON.stringify({ directory: path, lastImport }), 'utf8')
+      await writeFile(temporary, JSON.stringify({ directory: path, lastImport: legacyImport }), 'utf8')
       await rename(temporary, settingsPath())
       directory = path
     })

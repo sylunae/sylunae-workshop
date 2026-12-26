@@ -1,3 +1,4 @@
+import { filePicker, pickBrowserFolder } from '../platform/filePicker'
 import { useEffect, useRef, useState } from 'react'
 import { FileImage, FolderOpen, ImageOff, Search, Square, Upload } from 'lucide-react'
 import { Button } from './ui/button'
@@ -77,9 +78,15 @@ export function ImageSearchTool() {
     finally { if (alive.current) setBusy(null) }
   }
   const pickFolder = async () => {
-    if (!api) { folderInput.current?.click(); return }
     setBusy('folder'); setError('')
     try {
+      if (!api) {
+        const chosen = await pickBrowserFolder('search-folder', isSearchableImage)
+        if (!alive.current) return
+        if (chosen === undefined) folderInput.current?.click()
+        else if (chosen) { clearResults(); setFiles(chosen.files); setFolder(chosen.name) }
+        return
+      }
       const path = await api.pickFolder()
       if (alive.current && path) { clearResults(); setFolder(path) }
     } catch (reason) { if (alive.current) setError(errorText(reason)) }
@@ -125,7 +132,7 @@ export function ImageSearchTool() {
 
   return <div className="tool-workspace image-search-tool">
     {isAndroid ? <div className="tool-empty"><FolderOpen /><strong>文件夹查找暂不支持 Android</strong></div> : <>
-      <input ref={referenceInput} hidden type="file" accept={imageSearchAccept} aria-label="参考图片文件" onChange={(event) => { void readReference(event.target.files?.[0]); event.target.value = '' }} />
+      <input ref={referenceInput} hidden type="file" onClick={filePicker('search-reference')} accept={imageSearchAccept} aria-label="参考图片文件" onChange={(event) => { void readReference(event.target.files?.[0]); event.target.value = '' }} />
       <input ref={folderInput} hidden type="file" multiple {...{ webkitdirectory: '', directory: '' }} aria-label="图片查找文件夹" onChange={(event) => {
         const chosen = Array.from(event.target.files ?? [])
         if (chosen.length) {

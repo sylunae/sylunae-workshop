@@ -45,7 +45,7 @@ function ExportPreview() {
         setStatus('已复制到剪贴板')
       } else {
         const file = new Blob([text], { type: format === 'txt' ? 'text/plain' : 'application/json' })
-        const saved = await saveBlob('身材记录-' + localDateKey(now) + '.' + format, file)
+        const saved = await saveBlob('身材记录-' + localDateKey(now) + '.' + format, file, 'body-export')
         setStatus(saved ? '已发起导出' : '已取消保存')
       }
     } catch {

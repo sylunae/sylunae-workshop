@@ -87,6 +87,92 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
+it('shows five recent notes, promotes opened notes and remembers both collapsed sections', () => {
+  snapshot.folders = [folder]
+  snapshot.notes = [
+    { ...note('star', 'Favorite'), pinned: true },
+    ...Array.from({ length: 6 }, (_, i) => note(String(i), `Visit ${i + 1}`, folder.id)),
+    note('removed', 'Deleted', null, timestamp),
+  ]
+  mount()
+  const shortcuts = () => Array.from(document.querySelectorAll('[data-shortcut="true"] .note-tree-item'), (item) => item.textContent)
+  expect(shortcuts()).toEqual(['Favorite', 'Visit 1', 'Visit 2', 'Visit 3', 'Visit 4', 'Visit 5'])
+  click('展开更多')
+  click('Visit 6')
+  expect(shortcuts()[1]).toBe('Visit 6')
+  click('最近')
+  click('置顶')
+  cleanup()
+  mount()
+  expect(shortcuts()).toEqual([])
+  click('最近')
+  expect(shortcuts()).toEqual(['Visit 6', 'Visit 1', 'Visit 2', 'Visit 3', 'Visit 4'])
+  search('Favorite')
+  expect(screen.getByRole('button', { name: 'Favorite' })).toBeTruthy()
+  search('')
+  expect(screen.getByRole('button', { name: '置顶' }).getAttribute('aria-expanded')).toBe('false')
+})
+
+it('moves a different note from its context menu without replacing the editor', async () => {
+  snapshot.folders = [folder]
+  snapshot.notes = [note('a', 'Current'), note('b', 'Second')]
+  mount()
+  click('最近')
+  const instance = await editor()
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Second' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: /移动到/ }))
+  const dialog = within(screen.getByRole('dialog', { name: '移动笔记' }))
+  fireEvent.change(dialog.getByLabelText('搜索文件夹'), { target: { value: 'trav' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Travel' }))
+  expect(snapshot.notes.map((item) => item.folderId)).toEqual([null, folder.id])
+  expect(await editor()).toBe(instance)
+  menu('管理笔记：Second')
+  fireEvent.click(screen.getByRole('menuitem', { name: /移动到/ }))
+  click('新建文件夹并移动')
+  fireEvent.change(screen.getByPlaceholderText('文件夹名称'), { target: { value: 'Ideas' } })
+  click('创建并移动')
+  expect(snapshot.folders[1].name).toBe('Ideas')
+  expect(snapshot.notes[1].folderId).toBe(snapshot.folders[1].id)
+  expect(await editor()).toBe(instance)
+})
+
+it('creates directly in a collapsed folder and accepts a dragged note in unfiled', () => {
+  snapshot.folders = [folder]
+  snapshot.notes = [note('a', 'Current')]
+  mount()
+  click('最近')
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Travel' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '在此新建笔记' }))
+  expect(snapshot.notes[0].folderId).toBe(folder.id)
+  const dataTransfer = { setData: vi.fn(), getData: () => snapshot.notes[0].id }
+  const target = screen.getByRole('button', { name: '无文件夹' })
+  fireEvent.dragStart(screen.getByRole('button', { name: '无标题笔记' }), { dataTransfer })
+  fireEvent.dragOver(target, { dataTransfer })
+  fireEvent.drop(target, { dataTransfer })
+  expect(snapshot.notes[0].folderId).toBeNull()
+  expect(screen.queryByRole('button', { name: '全部折叠' })).toBeNull()
+})
+
+it('previews five notes per folder and keeps all search matches accessible', () => {
+  snapshot.folders = [folder]
+  snapshot.notes = Array.from({ length: 6 }, (_, i) => note(String(i), `Trip ${i + 1}`, folder.id))
+  mount()
+  click('最近')
+  expect(screen.getByText('Trip 5')).toBeTruthy()
+  expect(screen.queryByText('Trip 6')).toBeNull()
+  click('展开全部（6）')
+  expect(screen.getByText('Trip 6')).toBeTruthy()
+  click('收起')
+  expect(screen.queryByText('Trip 6')).toBeNull()
+  click('展开全部（6）')
+  click('Travel')
+  click('Travel')
+  expect(screen.queryByText('Trip 6')).toBeNull()
+  search('Trip')
+  expect(screen.getByText('Trip 6')).toBeTruthy()
+  expect(screen.queryByText(/展开全部/)).toBeNull()
+})
+
 it('validates names, renames in place, and deletes the folder while preserving live and trashed notes', async () => {
   snapshot.folders = [folder, { ...folder, id: 'other', name: 'Other' }]
   snapshot.notes = [note('live', 'Active', folder.id), note('trash', 'Trashed', folder.id, timestamp)]
@@ -153,6 +239,7 @@ it('filters unfiled notes, finds bookmark metadata, and reopens a note after und
   ]
   snapshot.folders = [folder]
   mount()
+  click('最近')
   const list = within(document.querySelector('.virtual-note-list') as HTMLElement)
   expect(list.queryByText('Filed note')).toBeNull()
   search('mountain routes')
@@ -206,6 +293,7 @@ it('keeps the compact browser open while creating, renaming, and deleting a fold
   mount()
   await editor()
   click('笔记列表')
+  click('最近')
   const browser = screen.getByRole('dialog', { name: '笔记列表' })
   expect(within(browser).getByLabelText('搜索笔记')).toBeTruthy()
   click('新建文件夹')
@@ -236,6 +324,7 @@ it('keeps pinned notes unique, searches collapsed folders and preserves editor h
   mount()
   const instance = await editor()
   const directory = within(screen.getByRole('complementary', { name: '笔记目录' }))
+  click('最近')
   expect(directory.getAllByRole('button', { name: 'Pinned' })).toHaveLength(1)
   expect(directory.queryByText('Osaka')).toBeNull()
   search('Osaka')

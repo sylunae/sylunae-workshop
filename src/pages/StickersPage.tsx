@@ -1,3 +1,4 @@
+import { filePicker } from '../platform/filePicker'
 import { unavailableMediaRef } from '../shared/driveBackup'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ImageOff, Plus, Sticker as StickerIcon, Trash2 } from 'lucide-react'
@@ -180,7 +181,7 @@ function AddStickerDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (sti
     <DialogContent aria-describedby={undefined} showCloseButton={!busy}>
       <DialogHeader><DialogTitle>添加表情包</DialogTitle></DialogHeader>
       <form className="collection-sticker-form" onSubmit={(event) => void submit(event)}>
-        <label>表情文件<Input type="file" accept={stickerAccept} disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError('') }} /></label>
+        <label>表情文件<Input type="file" onClick={filePicker('sticker')} accept={stickerAccept} disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError('') }} /></label>
         <label>表情名称（选填）<Input value={name} disabled={busy} onChange={(event) => setName(event.target.value)} /></label>
         {error && <p className="notice error" role="alert">{error}</p>}
         <DialogFooter>

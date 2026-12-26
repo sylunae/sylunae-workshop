@@ -72,7 +72,9 @@ function BirthdayEditor({ person, onClose, onSave }: { person: BirthdayPerson | 
   </DialogContent></Dialog>
 }
 
-function BirthdaySettingsDialog({ settings, onClose, onSave }: { settings: BirthdaySettings; onClose: () => void; onSave: (settings: BirthdaySettings) => void }) {
+export function BirthdaySettingsDialog({ settings, onClose, onSave }: { settings: BirthdaySettings; onClose: () => void; onSave: (settings: BirthdaySettings) => void }) {
+  const { snapshot } = useAppStore()
+  const systemEnabled = snapshot?.settings.systemNotifications !== false
   const [draft, setDraft] = useState(settings)
   const [days, setDays] = useState(String(settings.daysBefore))
   const [count, setCount] = useState(String(settings.repeatCount))
@@ -92,14 +94,14 @@ function BirthdaySettingsDialog({ settings, onClose, onSave }: { settings: Birth
         <label>最多提醒次数<Input type="number" min={1} max={20} value={count} onChange={(event) => setCount(event.target.value)} /></label>
         <label>重复间隔（小时）<Input type="number" min={1} max={8760} value={interval} onChange={(event) => setInterval(event.target.value)} /></label>
       </div>
-      <p className="birthday-help">提醒需保持应用或网页运行。</p>
-      <p className="birthday-help" role="status">{status}</p>
+      <p className="birthday-help">{window.sylunae?.platform === 'android' ? '系统通知由 Android 定时发送，省电设置可能影响准时性。' : window.sylunae ? '托盘运行时仍可发送系统通知，彻底退出后停止。' : '网页提醒需要保持页面打开。'}</p>
+      <p className="birthday-help" role="status">{systemEnabled ? status : '系统通知已在「设置 → 通知与启动」中关闭。'}</p>
       <div className="birthday-actions">
         {!window.sylunae && <Button type="button" variant="outline" disabled={!window.isSecureContext || !('Notification' in window) || Notification.permission === 'denied' || Notification.permission === 'granted'} onClick={async () => { try { await Notification.requestPermission(); setStatus(externalNotificationStatus()) } catch { setStatus('无法请求系统通知权限，App 内提醒仍可使用。') } }}>允许系统通知</Button>}
-        <Button type="button" variant="outline" disabled={testing || (!draft.toast && !draft.external)} onClick={async () => {
+        <Button type="button" variant="outline" disabled={testing || (!draft.toast && !(draft.external && systemEnabled))} onClick={async () => {
           setTesting(true)
           if (draft.toast) toast('生日提醒测试')
-          const sent = draft.external ? await sendBirthdayNotification('生日提醒测试') : false
+          const sent = draft.external && systemEnabled ? await sendBirthdayNotification('生日提醒测试') : false
           setStatus(draft.external ? (sent ? '已请求发送测试通知，请检查系统通知中心。' : externalNotificationStatus()) : '已弹出 App 内测试提醒。')
           setTesting(false)
         }}>测试通知</Button>

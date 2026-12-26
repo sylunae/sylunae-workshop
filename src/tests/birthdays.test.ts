@@ -43,6 +43,9 @@ describe('birthday reminders', () => {
     expect(dueBirthdayReminders(saved, new Date(2027, 0, 3, 10))).toEqual([])
     saved.people[0] = person
     saved.settings.toast = false
+    expect(dueBirthdayReminders(saved, new Date(2027, 0, 3, 10))).toHaveLength(1)
+    saved.settings.external = false
+    expect(normalizeBirthdays(saved).settings.external).toBe(false)
     expect(dueBirthdayReminders(saved, new Date(2027, 0, 3, 10))).toEqual([])
   })
 

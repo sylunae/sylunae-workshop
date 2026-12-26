@@ -1,3 +1,4 @@
+import { filePicker } from '../platform/filePicker'
 import { isAndroid } from '../platform/environment'
 import { useEffect, useRef, useState } from 'react'
 import { Disc3, ImagePlus, Trash2 } from 'lucide-react'
@@ -97,7 +98,7 @@ export function MusicMetadataSheet({ track, albums, onClose, onSave }: {
           <div className="metadata-cover-actions">
             <strong>专辑封面</strong><small>支持 JPEG、PNG，最大 12 MB</small>
             <div><Button variant="outline" className="button" onClick={() => coverInput.current?.click()}><ImagePlus size={16} />选择图片</Button><Button variant="ghost" className="button metadata-remove-cover" disabled={!coverPreview} onClick={() => { setCoverPreview(''); setCoverUpdate({ mode: 'remove' }) }}><Trash2 size={16} />移除</Button></div>
-            <input ref={coverInput} hidden type="file" accept="image/jpeg,image/png" onChange={(event) => { const file = event.target.files?.[0]; if (file) void selectCover(file); event.currentTarget.value = '' }} />
+            <input ref={coverInput} hidden type="file" onClick={filePicker('track-cover')} accept="image/jpeg,image/png" onChange={(event) => { const file = event.target.files?.[0]; if (file) void selectCover(file); event.currentTarget.value = '' }} />
           </div>
         </div>
         <div className="metadata-form">

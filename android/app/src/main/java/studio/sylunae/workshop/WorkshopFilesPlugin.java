@@ -12,6 +12,7 @@ import android.media.ExifInterface;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.provider.OpenableColumns;
+import android.provider.DocumentsContract;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.*;
@@ -198,11 +199,25 @@ public class WorkshopFilesPlugin extends Plugin {
         });
     }
 
+    // SAF accepts a document URI as a hint to open its parent. No persistent read grant is needed.
+    private String pickerKey(PluginCall call) {
+        return call.getString("operation", call.getString("kind", "export"));
+    }
+    private void restorePicker(PluginCall call, Intent intent) {
+        if (android.os.Build.VERSION.SDK_INT < 26) return;
+        String uri = getContext().getSharedPreferences("pickers", 0).getString(pickerKey(call), null);
+        if (uri != null) intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(uri));
+    }
+    private void rememberPicker(PluginCall call, Uri uri) {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && uri != null && "content".equals(uri.getScheme()))
+            getContext().getSharedPreferences("pickers", 0).edit().putString(pickerKey(call), uri.toString()).apply();
+    }
     @PluginMethod public void pick(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT); intent.addCategory(Intent.CATEGORY_OPENABLE);
         String kind = call.getString("kind", "music");
         intent.setType(kind.equals("music") || kind.equals("alarm") || kind.equals("resource") ? "audio/*" : kind.equals("image") ? "image/*" : "*/*");
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, call.getBoolean("multiple", true));
+        restorePicker(call, intent);
         startActivityForResult(call, intent, "picked");
     }
     @ActivityCallback private void picked(PluginCall call, ActivityResult activityResult) {
@@ -215,6 +230,7 @@ public class WorkshopFilesPlugin extends Plugin {
                 if (data.getClipData() != null) for (int i=0;i<data.getClipData().getItemCount();i++) uris.add(data.getClipData().getItemAt(i).getUri());
                 else if (data.getData() != null) uris.add(data.getData());
                 String kind = call.getString("kind", "music");
+                if (!uris.isEmpty()) rememberPicker(call, uris.get(0));
                 for (Uri uri: uris) {
                     if (kind.equals("backup")) {
                         File prepared=BackupMediaReader.prepare(getContext(),uri);
@@ -229,12 +245,14 @@ public class WorkshopFilesPlugin extends Plugin {
     @PluginMethod public void exportFile(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT); intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(call.getString("mime", "application/json")); intent.putExtra(Intent.EXTRA_TITLE, call.getString("name", "sylunae-backup.json"));
+        restorePicker(call, intent);
         startActivityForResult(call, intent, "exported");
     }
     @ActivityCallback private void exported(PluginCall call, ActivityResult result) {
         if (call == null) return;
         Uri uri = result.getData() == null ? null : result.getData().getData();
         if (result.getResultCode() != Activity.RESULT_OK || uri == null) { call.resolve(new JSObject().put("saved", false)); return; }
+        rememberPicker(call, uri);
         fileQueue.execute(() -> {
             try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
                 if (call.getString("path") != null) {

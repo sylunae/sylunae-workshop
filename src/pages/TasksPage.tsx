@@ -194,7 +194,7 @@ function PomodoroPanel({ autoStart = false }: { autoStart?: boolean }) {
   const switchMode = (mode: PomodoroMode) => update((state) => ({ ...state, pomodoro: { ...state.pomodoro, mode, secondsRemaining: minutesFor(mode) * 60, running: false, endsAt: null } }))
   const toggle = async () => {
     if (!timer.running) unlockPomodoroAlarm()
-    if (!timer.running && 'Notification' in window && Notification.permission === 'default') void Notification.requestPermission()
+    if (!window.sylunae && snapshot!.settings.systemNotifications !== false && snapshot!.settings.pomodoroNotifications !== false && !timer.running && 'Notification' in window && Notification.permission === 'default') void Notification.requestPermission()
     update((state) => ({ ...state, pomodoro: { ...state.pomodoro, running: !state.pomodoro.running, endsAt: state.pomodoro.running ? null : new Date(Date.now() + state.pomodoro.secondsRemaining * 1000).toISOString() } }))
   }
   const reset = () => update((state) => ({ ...state, pomodoro: { ...state.pomodoro, secondsRemaining: minutesFor(state.pomodoro.mode) * 60, running: false, endsAt: null } }))

@@ -1,6 +1,9 @@
+import { filePicker } from '../platform/filePicker'
 import { saveBlob } from '../platform/saveFile'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { VirtualNoteList, type DirectoryRow } from '../components/VirtualNoteList'
+import { DirectoryEntry, MoveNoteDialog } from '../components/NoteDirectory'
+import { FolderInput, Pencil } from 'lucide-react'
 import { noteImageDataUrl } from '../data/noteAssets'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
@@ -44,6 +47,7 @@ import { spaceNoteComposition, spaceNoteInput, spaceTitleInput } from '../editor
 import { usePersistentState } from '../lib/usePersistentState'
 
 type FolderFilter = 'all' | 'trash' | 'unfiled' | `folder:${string}`
+const folderPreviewLimit = 5
 const folderKey = (id: string): FolderFilter => `folder:${id}`
 function noteFolder(note?: Pick<Note, 'folderId'>): FolderFilter {
   return note?.folderId ? folderKey(note.folderId) : 'unfiled'
@@ -66,6 +70,10 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = usePersistentState<string | null>('navigation.notesSelectedId', null)
   const [folderPrompt, setFolderPrompt] = useState<NoteFolder | 'new' | null>(null)
+  const [movingId, setMovingId] = useState<string | null>(null)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<FolderFilter | null>(null)
   const [deleteFolderTarget, setDeleteFolderTarget] = useState<NoteFolder | null>(null)
   const [trashed, setTrashed] = useState<{ id: string; deletedAt: string } | null>(null)
   const [newNoteId, setNewNoteId] = useState<string | null>(null)
@@ -75,9 +83,15 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
   const [deleteTarget, setDeleteTarget] = useState<Note | null>(null)
   const createdOnOpen = useRef(false)
   const noteById = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes])
+  const moving = movingId ? noteById.get(movingId) : undefined
+  const renaming = renamingId ? noteById.get(renamingId) : undefined
   const selected = selectedId ? noteById.get(selectedId) ?? null : null
   const compact = useMediaQuery('(max-width: 900px)')
   const [collapsed, setCollapsed] = usePersistentState('navigation.notesDirectoryCollapsed', false)
+  const [pinnedClosed, setPinnedClosed] = usePersistentState('navigation.notesPinnedClosed', false)
+  const [recentClosed, setRecentClosed] = usePersistentState('navigation.notesRecentClosed', false)
+  const [recentIds, setRecentIds] = usePersistentState<string[]>('navigation.notesRecentIds', [])
+  const [recentLimit, setRecentLimit] = useState(folderPreviewLimit)
   const inTrash = folderFilter === 'trash'
   const cleanQuery = query.trim().toLowerCase()
   const visibleNotes = useMemo(() => notes
@@ -87,6 +101,29 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
 
   // Filtering the directory should not discard a draft or reset the editor's undo history.
   const editorNote = selected && Boolean(selected.deletedAt) === inTrash ? selected : visibleNotes[0]
+  const openedId = inTrash ? undefined : editorNote?.id
+  useEffect(() => {
+    if (openedId && recentIds[0] !== openedId) {
+      setRecentIds((ids) => [openedId, ...ids.filter((id) => id !== openedId)].slice(0, 50))
+    }
+  }, [openedId, recentIds, setRecentIds])
+  const recent = useMemo(() => {
+    if (inTrash || cleanQuery || recentClosed) return []
+    const result: Note[] = []
+    const seen = new Set<string>()
+    const include = (note: Note | undefined) => {
+      if (!note || note.deletedAt || note.pinned || seen.has(note.id)) return
+      seen.add(note.id)
+      result.push(note)
+    }
+    for (const id of recentIds) include(noteById.get(id))
+    // On first use, fill the list from the existing modification order.
+    for (const note of visibleNotes) {
+      if (result.length >= 50) break
+      include(note)
+    }
+    return result
+  }, [inTrash, cleanQuery, recentClosed, recentIds, noteById, visibleNotes])
   useEffect(() => {
     if (selectedId !== (editorNote?.id ?? null)) setSelectedId(editorNote?.id ?? null)
   }, [editorNote, selectedId, setSelectedId])
@@ -104,19 +141,20 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
     }
     return { byFolder, pinned }
   }, [folders, visibleNotes])
-  const [expanded, setExpanded] = useState<Set<FolderFilter>>(() => new Set([noteFolder(editorNote)]))
-  const expand = (key: FolderFilter) => setExpanded((current) => current.has(key) ? current : new Set(current).add(key))
+  const [expanded, setExpanded] = useState<Map<FolderFilter, 'preview' | 'all'>>(
+    () => new Map([[noteFolder(editorNote), 'preview']]),
+  )
   const changeFolder = (key: FolderFilter) => {
     setFolderFilter(key)
-    expand(key)
+    setExpanded((current) => current.has(key) ? current : new Map(current).set(key, 'preview'))
   }
   const toggleGroup = (key: FolderFilter) => {
     if (cleanQuery) setQuery('')
     setFolderFilter(key)
     setExpanded((current) => {
-      const next = new Set(current)
+      const next = new Map(current)
       if (next.has(key) && !cleanQuery) next.delete(key)
-      else next.add(key)
+      else next.set(key, 'preview')
       return next
     })
   }
@@ -131,9 +169,9 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
     nextNotes[index] = nextNote
     return { ...state, notes: nextNotes }
   }), [update])
-  const addNote = () => {
+  const addNote = (folderId: string | null = creationFolder?.id ?? null) => {
     const now = nowIso()
-    const note: Note = { id: newId(), title: '无标题笔记', content: { type: 'doc', content: [{ type: 'paragraph' }] }, folderId: creationFolder?.id ?? null, tags: [], pinned: false, deletedAt: null, createdAt: now, updatedAt: now }
+    const note: Note = { id: newId(), title: '无标题笔记', content: { type: 'doc', content: [{ type: 'paragraph' }] }, folderId, tags: [], pinned: false, deletedAt: null, createdAt: now, updatedAt: now }
     update((state) => ({ ...state, notes: [note, ...state.notes] }))
     setQuery('')
     changeFolder(noteFolder(note))
@@ -150,11 +188,21 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
   const validateFolderName = (name: string) => folders.some((folder) =>
     folder.id !== renameTarget?.id && folder.name.trim().toLowerCase() === name.toLowerCase())
     ? '已有同名文件夹，请使用其他名称。' : null
+  const moveNote = (note: Note, folderId: string | null) => {
+    if (note.folderId === folderId || note.deletedAt) return
+    saveNote(note.id, { folderId })
+    changeFolder(noteFolder({ folderId }))
+    setMovingId(null)
+  }
   const saveFolder = (name: string) => {
     const now = nowIso()
     if (folderPrompt === 'new') {
       const id = newId()
-      update((state) => ({ ...state, folders: [...state.folders, { id, name, createdAt: now, updatedAt: now }] }))
+      update((state) => ({
+        ...state, folders: [...state.folders, { id, name, createdAt: now, updatedAt: now }],
+        notes: moving ? state.notes.map((note) => note.id === moving.id ? applyNotePatch(note, { folderId: id }, now) : note) : state.notes,
+      }))
+      setMovingId(null)
       setQuery('')
       changeFolder(folderKey(id))
     } else if (renameTarget && renameTarget.name !== name) {
@@ -203,16 +251,29 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
   }
   const destroy = (note: Note) => {
     update((state) => ({ ...state, notes: state.notes.filter((item) => item.id !== note.id) }))
-    setSelectedId(null)
+    if (editorNote?.id === note.id) setSelectedId(null)
   }
 
-  const folderActions = (folder: NoteFolder) => <DropdownMenu modal={false}>
-    <DropdownMenuTrigger asChild><button className="icon-button" aria-label={`管理文件夹：${folder.name}`}><MoreHorizontal size={18} /></button></DropdownMenuTrigger>
-    <DropdownMenuContent align="end">
-      <DropdownMenuItem onSelect={() => setFolderPrompt(folder)}>重命名</DropdownMenuItem>
-      <DropdownMenuItem variant="destructive" onSelect={() => setDeleteFolderTarget(folder)}>删除文件夹</DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu>
+  const endDrag = () => { setDraggingId(null); setDropTarget(null) }
+  const wrapNote = (note: Note, item: React.ReactNode, recent: boolean) => <DirectoryEntry data-shortcut={recent || note.pinned}
+    label={`管理笔记：${note.title || '无标题笔记'}`} draggable={!compact && !inTrash}
+    onDragStart={(event) => {
+      event.dataTransfer.effectAllowed = 'move'
+      event.dataTransfer.setData('application/x-workshop-note', note.id)
+      setDraggingId(note.id)
+    }} onDragEnd={endDrag}
+    actions={inTrash ? <>
+      <DropdownMenuItem onSelect={() => restore(note)}><ArchiveRestore />恢复笔记</DropdownMenuItem>
+      <DropdownMenuItem variant="destructive" onSelect={() => setDeleteTarget(note)}><Trash2 />永久删除</DropdownMenuItem>
+    </> : <>
+      <DropdownMenuItem onSelect={() => setMovingId(note.id)}><FolderInput />移动到…</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => setRenamingId(note.id)}><Pencil />重命名</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => {
+        saveNote(note.id, { pinned: !note.pinned })
+        if (note.pinned) changeFolder(noteFolder(note))
+      }}>{note.pinned ? <PinOff /> : <Pin />}{note.pinned ? '取消置顶' : '置顶'}</DropdownMenuItem>
+      <DropdownMenuItem variant="destructive" onSelect={() => moveToTrash(note)}><Trash2 />移至回收站</DropdownMenuItem>
+    </>}>{item}</DirectoryEntry>
   const rows: DirectoryRow[] = []
   const appendNotes = (items: Note[]) => {
     for (const note of items) rows.push({ kind: 'note', note })
@@ -223,25 +284,79 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
     const items = grouped.byFolder.get(folder?.id ?? null) ?? []
     if (cleanQuery && !items.length) return
     const open = Boolean(cleanQuery) || expanded.has(key)
-    group(key, <>
+    const folderId = folder?.id ?? null
+    const dragged = draggingId ? noteById.get(draggingId) : undefined
+    group(key, <DirectoryEntry label={`管理文件夹：${folder?.name ?? '无文件夹'}`}
+      data-drop-target={dropTarget === key}
+      onDragOver={(event) => {
+        if (!dragged || dragged.folderId === folderId) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+        if (dropTarget !== key) setDropTarget(key)
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropTarget(null)
+      }}
+      onDrop={(event) => {
+        if (!dragged || event.dataTransfer.getData('application/x-workshop-note') !== dragged.id) return
+        event.preventDefault()
+        endDrag()
+        moveNote(dragged, folderId)
+      }}
+      actions={<>
+        <DropdownMenuItem onSelect={() => addNote(folderId)}><Plus />在此新建笔记</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setFolderPrompt('new')}><FolderPlus />新建文件夹</DropdownMenuItem>
+        {folder && <>
+          <DropdownMenuItem onSelect={() => setFolderPrompt(folder)}><Pencil />重命名</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onSelect={() => setDeleteFolderTarget(folder)}><Trash2 />删除文件夹</DropdownMenuItem>
+        </>}
+      </>}>
       <button className="note-tree-folder" aria-expanded={open} aria-pressed={folderFilter === key}
         onClick={() => toggleGroup(key)}>
         <ChevronRight size={14} />
         <span className={folder ? 'user-content' : undefined}>{folder?.name ?? '无文件夹'}</span>
       </button>
-      {folder && folderActions(folder)}
-    </>)
-    if (open) appendNotes(items)
+      <small aria-hidden="true">{items.length}</small>
+    </DirectoryEntry>)
+    if (!open) return
+    const canToggle = !cleanQuery && items.length > folderPreviewLimit
+    const showAll = expanded.get(key) === 'all'
+    appendNotes(canToggle && !showAll ? items.slice(0, folderPreviewLimit) : items)
+    if (canToggle) {
+      group(`more:${key}`, <button className="note-tree-item note-tree-more" aria-expanded={showAll}
+        onClick={() => setExpanded((current) => new Map(current).set(key, showAll ? 'preview' : 'all'))}>
+        {showAll ? '收起' : `展开全部（${items.length}）`}
+      </button>)
+    }
   }
   if (inTrash) {
     group('trash', <span>回收站</span>)
     appendNotes(visibleNotes)
   } else {
+    const section = (id: string, title: string, closed: boolean, toggle: () => void) =>
+      group(id, <button className="note-tree-section" aria-expanded={!closed} onClick={toggle}>
+        <ChevronRight size={14} />{title}
+      </button>)
     if (grouped.pinned.length) {
-      group('pinned', <span>置顶</span>)
-      appendNotes(grouped.pinned)
+      if (cleanQuery) group('pinned', <span>置顶</span>)
+      else section('pinned', '置顶', pinnedClosed, () => setPinnedClosed(!pinnedClosed))
+      if (cleanQuery || !pinnedClosed) appendNotes(grouped.pinned)
     }
-    group('folders', <><span>文件夹</span><Button size="icon-sm" variant="ghost" onClick={() => setFolderPrompt('new')} aria-label="新建文件夹"><FolderPlus /></Button></>)
+    if (!cleanQuery && visibleNotes.length > grouped.pinned.length) {
+      section('recent', '最近', recentClosed, () => {
+        setRecentClosed(!recentClosed)
+        setRecentLimit(folderPreviewLimit)
+      })
+      for (const note of recent.slice(0, recentLimit)) rows.push({ kind: 'note', note, recent: true })
+      if (recent.length > folderPreviewLimit) {
+        const more = recentLimit < recent.length
+        group('recent-more', <button className="note-tree-item note-tree-more"
+          onClick={() => setRecentLimit(more ? recentLimit + folderPreviewLimit : folderPreviewLimit)}>
+          {more ? '展开更多' : '收起更多'}
+        </button>)
+      }
+    }
+    group('folders', <span>文件夹</span>)
     for (const folder of folders) addGroup(folder)
     addGroup()
   }
@@ -255,7 +370,23 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
       {query && <button className="icon-button" aria-label="清除搜索" onClick={() => setQuery('')}><X size={16} /></button>}
     </label>
     <div className="note-directory-actions">
-      <Button className="note-directory-new" variant="ghost" onClick={addNote}><Plus />新建笔记</Button>
+      <Button className="note-directory-new" variant="ghost" onClick={() => addNote()}><Plus />新建笔记</Button>
+      {!inTrash && <Button variant="ghost" size="sm" onClick={() => setFolderPrompt('new')}><FolderPlus />新建文件夹</Button>}
+    </div>
+    <VirtualNoteList rows={rows} selectedId={editorNote?.id ?? null} onSelect={selectFromBrowser} wrapNote={wrapNote}
+      resetKey={`${inTrash}:${cleanQuery}`} revealId={cleanQuery ? null : editorNote?.id} />
+    <div className="note-directory-footer">
+      <Button variant="ghost" className="note-directory-trash" aria-pressed={inTrash} onClick={() => {
+        setQuery('')
+        if (inTrash) {
+          const previous = beforeTrash.current ? noteById.get(beforeTrash.current) : undefined
+          setSelectedId(previous?.id ?? null)
+          changeFolder(noteFolder(previous))
+        } else {
+          beforeTrash.current = editorNote?.id ?? null
+          setFolderFilter('trash')
+        }
+      }}>{inTrash ? <><NotebookPen />返回笔记</> : <><Trash2 />回收站</>}</Button>
       <Dialog>
         <DialogTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="笔记本设置" title="笔记本设置"><Settings2 /></Button></DialogTrigger>
         <DialogContent>
@@ -274,19 +405,6 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
         </DialogContent>
       </Dialog>
     </div>
-    <VirtualNoteList rows={rows} selectedId={editorNote?.id ?? null} onSelect={selectFromBrowser}
-      resetKey={`${inTrash}:${cleanQuery}`} revealId={cleanQuery ? null : editorNote?.id} />
-    <Button variant="ghost" className="note-directory-trash" aria-pressed={inTrash} onClick={() => {
-      setQuery('')
-      if (inTrash) {
-        const previous = beforeTrash.current ? noteById.get(beforeTrash.current) : undefined
-        setSelectedId(previous?.id ?? null)
-        changeFolder(noteFolder(previous))
-      } else {
-        beforeTrash.current = editorNote?.id ?? null
-        setFolderFilter('trash')
-      }
-    }}>{inTrash ? <><NotebookPen />返回笔记</> : <><Trash2 />回收站</>}</Button>
   </div>
   const directoryToggle = compact
     ? <SheetTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="笔记列表"><PanelLeft /></Button></SheetTrigger>
@@ -313,7 +431,7 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
         : <><div className="note-editor-top">{directoryToggle}</div>
           <EmptyState icon={<NotebookPen size={25} />}
             title={cleanQuery ? '没有匹配的笔记' : inTrash ? '回收站是空的' : '暂无笔记'}
-            action={!inTrash && (compact || collapsed) ? <Button onClick={addNote}><Plus />新建笔记</Button> : undefined} /></>}
+            action={!inTrash && (compact || collapsed) ? <Button onClick={() => addNote()}><Plus />新建笔记</Button> : undefined} /></>}
     </div>
     {compact && <SheetContent aria-describedby={undefined} side="left" className="notes-browser-sheet" onCloseAutoFocus={(event) => {
       if (newNoteId) event.preventDefault()
@@ -321,9 +439,13 @@ const NotesWorkspace = memo(function NotesWorkspace({ notes, folders, snapshotEp
       <SheetHeader><SheetTitle>笔记列表</SheetTitle></SheetHeader>
       {directory}
     </SheetContent>}
+    {moving && !folderPrompt && <MoveNoteDialog note={moving} folders={folders} onClose={() => setMovingId(null)}
+      onMove={(id) => moveNote(moving, id)} onCreate={() => setFolderPrompt('new')} />}
+    <PromptDialog open={Boolean(renaming)} title="重命名笔记" initialValue={renaming?.title} confirmLabel="保存"
+      onOpenChange={(open) => { if (!open) setRenamingId(null) }} onSubmit={(title) => { if (renaming) saveNote(renaming.id, { title }) }} />
     <PromptDialog open={folderPrompt !== null} onOpenChange={(open) => { if (!open) setFolderPrompt(null) }}
       title={renameTarget ? '重命名文件夹' : '新建文件夹'} initialValue={renameTarget?.name}
-      placeholder="文件夹名称" confirmLabel={renameTarget ? '保存' : '创建'} validate={validateFolderName} onSubmit={saveFolder} />
+      placeholder="文件夹名称" confirmLabel={renameTarget ? '保存' : moving ? '创建并移动' : '创建'} validate={validateFolderName} onSubmit={saveFolder} />
     <ConfirmDialog open={deleteFolderTarget !== null} onOpenChange={(open) => { if (!open) setDeleteFolderTarget(null) }}
       title="删除文件夹？" description={<>删除「<span className="user-content">{deleteFolderTarget?.name}</span>」后，文件夹内的笔记会归入「无文件夹」。已在回收站的笔记仍留在回收站。</>}
       confirmLabel="删除文件夹" destructive icon={<Trash2 />} onConfirm={() => { if (deleteFolderTarget) deleteFolder(deleteFolderTarget) }} />
@@ -566,7 +688,7 @@ function NoteEditor({ markerColor, autoSpacing, directoryToggle, note, folders, 
       const references = new Set(markdown.match(/sylunae-note-asset:[a-f0-9]{64}/g) ?? [])
       for (const reference of references) markdown = markdown.replaceAll(reference, await noteImageDataUrl(reference))
       const file = new Blob([markdownExport(titleDraft, markdown)], { type: 'text/markdown;charset=utf-8' })
-      await saveBlob(markdownFileName(titleDraft), file)
+      await saveBlob(markdownFileName(titleDraft), file, 'notes-export')
     } catch { setOperationError('导出失败，请确认笔记图片可读取后重试。') }
   }
   const importMarkdown = () => {
@@ -736,9 +858,9 @@ function NoteEditor({ markerColor, autoSpacing, directoryToggle, note, folders, 
       </DialogContent>}
     </Dialog>
     {operationError && <div className="notice" role="alert">{operationError}</div>}
-    <input ref={markdownInput} hidden type="file" accept="text/markdown,.md,.markdown,text/plain,.txt" onChange={(event) => { const file = event.target.files?.[0]; if (file) void file.text().then(setPendingImport); event.currentTarget.value = '' }} />
+    <input ref={markdownInput} hidden type="file" onClick={filePicker('notes-markdown')} accept="text/markdown,.md,.markdown,text/plain,.txt" onChange={(event) => { const file = event.target.files?.[0]; if (file) void file.text().then(setPendingImport); event.currentTarget.value = '' }} />
     <PromptDialog open={promptKind === 'link'} onOpenChange={(open) => { if (!open) setPromptKind(null) }} title={toolbar.link ? '修改链接' : '添加链接'} initialValue={toolbar.link || 'https://'} placeholder="https://example.com" confirmLabel="应用链接" validate={(value) => /^https?:\/\/[^\s]+$/i.test(value) ? null : '请输入完整的 HTTP 或 HTTPS 链接'} onSubmit={setLink} />
-    <Dialog open={imageSourceOpen} onOpenChange={setImageSourceOpen}><DialogContent aria-describedby={undefined} className="image-source-dialog"><DialogHeader><DialogTitle>插入图片</DialogTitle></DialogHeader><div className="image-source-actions"><Button variant="outline" className="button" onClick={() => { setImageSourceOpen(false); setPromptKind('image-link') }}><Link2 size={17} />使用图片链接</Button><Button className="button" onClick={() => imageInput.current?.click()}><Folder size={17} />从文件夹选择</Button></div><input ref={imageInput} hidden type="file" accept="image/*" onChange={(event) => { const file = event.target.files?.[0]; if (file) { setImageSourceOpen(false); void addImageFile(file) } event.currentTarget.value = '' }} /></DialogContent></Dialog>
+    <Dialog open={imageSourceOpen} onOpenChange={setImageSourceOpen}><DialogContent aria-describedby={undefined} className="image-source-dialog"><DialogHeader><DialogTitle>插入图片</DialogTitle></DialogHeader><div className="image-source-actions"><Button variant="outline" className="button" onClick={() => { setImageSourceOpen(false); setPromptKind('image-link') }}><Link2 size={17} />使用图片链接</Button><Button className="button" onClick={() => imageInput.current?.click()}><Folder size={17} />从文件夹选择</Button></div><input ref={imageInput} hidden type="file" onClick={filePicker('notes-image')} accept="image/*" onChange={(event) => { const file = event.target.files?.[0]; if (file) { setImageSourceOpen(false); void addImageFile(file) } event.currentTarget.value = '' }} /></DialogContent></Dialog>
     <PromptDialog open={promptKind === 'image-link'} onOpenChange={(open) => { if (!open) setPromptKind(null) }} title="通过链接插入图片" placeholder="https://example.com/image.png" confirmLabel="插入图片" validate={(value) => /^https:\/\//i.test(value) ? null : '请输入 HTTPS 图片地址'} onSubmit={addImage} />
     <PromptDialog open={captionPosition !== null} onOpenChange={(open) => { if (!open) setCaptionPosition(null) }} title="图片说明" description="留空将移除说明。" initialValue={caption} placeholder="输入图片说明" confirmLabel="保存说明" destructiveLabel="删除图片" allowEmpty onSubmit={saveCaption} onDestructive={deleteCaptionedImage} />
     <ConfirmDialog open={pendingImport !== null} onOpenChange={(open) => { if (!open) setPendingImport(null) }} title="导入 Markdown？" description="将用导入文件替换当前笔记的正文；若文件以一级标题开头，笔记标题也会同步更新。" confirmLabel="导入并替换" icon={<Upload size={20} />} onConfirm={importMarkdown} />

@@ -1,3 +1,4 @@
+import { filePicker } from '../platform/filePicker'
 import { saveBlob } from '../platform/saveFile'
 import { isElectron } from '../platform/environment'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react'
@@ -171,7 +172,6 @@ export function ImageProcessor() {
     setFolderOutput(null)
     setNotice('')
     setLoading(true)
-    if (files[0] && window.sylunae) void window.sylunae.imageProcessing.rememberImport(files[0]).catch(() => {})
     setError('')
     const next: SourceImage[] = []
     const failures: string[] = []
@@ -266,7 +266,7 @@ export function ImageProcessor() {
     finally { if (alive.current) setBusy(false) }
   }
   const download = (item: EncodedImage) => {
-    void saveBlob(item.name, item.blob).catch((reason) => setError(errorLabel(reason)))
+    void saveBlob(item.name, item.blob, 'processing-output').catch((reason) => setError(errorLabel(reason)))
   }
   const exportImages = async () => {
     if (!currentPreview?.images.length || busy) return
@@ -289,7 +289,7 @@ export function ImageProcessor() {
   }
 
   return <div className="tool-workspace image-processor">
-    <input ref={input} type="file" accept="image/*" multiple hidden onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void addFiles(files) }} />
+    <input ref={input} type="file" onClick={filePicker('processing-files')} accept="image/*" multiple hidden onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void addFiles(files) }} />
     {error && <p className="image-processing-error" role="alert">{error}</p>}
     {!active && !folder ? <div className="image-import">
       <button className={`audio-editor-dropzone ${loading ? 'loading' : ''}`} disabled={loading} onClick={() => input.current?.click()} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void addFiles(Array.from(event.dataTransfer.files)) }}><span className="audio-editor-drop-icon"><FileImage size={30} /></span><strong>{loading ? '正在读取…' : '选择或拖入图片'}</strong><span className="audio-editor-file-action"><Upload size={14} />选择文件</span></button>

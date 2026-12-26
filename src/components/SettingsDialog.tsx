@@ -1,9 +1,11 @@
+import { NotificationSettings } from './NotificationSettings'
+import { filePicker } from '../platform/filePicker'
 import { isAndroid } from '../platform/environment'
 import { version as appVersion } from '../../package.json'
 import { portableBackupMedia } from '../platform/portableAssets'
 import { mapStickerImages, noteImageDataUrl, portableNoteSnapshot } from '../data/noteAssets'
 import { useEffect, useRef, useState } from 'react'
-import { BellRing, Check, CheckCircle2, ClipboardPaste, Code2, Copy, Database, Download, ExternalLink, EyeOff, FileWarning, FolderOpen, Globe2, HardDrive, Info, Laptop, Link2, Moon, PackageOpen, Palette, Play, RotateCcw, Settings, ShieldCheck, Sparkles, Sun, Undo2, Upload, UserRound, X } from 'lucide-react'
+import { Bell, BellRing, Check, CheckCircle2, ClipboardPaste, Code2, Copy, Database, Download, ExternalLink, EyeOff, FileWarning, FolderOpen, Globe2, HardDrive, Info, Laptop, Link2, Moon, PackageOpen, Palette, Play, RotateCcw, Settings, ShieldCheck, Sparkles, Sun, Undo2, Upload, UserRound, X } from 'lucide-react'
 import { useAppStore } from '../app/AppStore'
 import { applyPartialBackup, backupSummary, createBackup, createPartialBackup, parseBackup, parsePartialBackup, partialBackupSectionMeta, partialBackupSummary } from '../data/backup'
 import type { BackupEnvelope, PartialBackupEnvelope, PartialBackupSection, ThemeMode, ThemePalette, ThemePalettes } from '../shared/types'
@@ -29,10 +31,11 @@ import { GoogleDriveBackupSettings } from './GoogleDriveBackupSettings'
 import { App as CapacitorApp } from '@capacitor/app'
 import { LegalLinks } from './LegalLinks'
 
-type SettingsSection = 'appearance' | 'focus' | 'resources' | 'connections' | 'data' | 'about'
+type SettingsSection = 'appearance' | 'notifications' | 'focus' | 'resources' | 'connections' | 'data' | 'about'
 
 const sections: Array<{ id: SettingsSection; label: string; icon: typeof Settings }> = [
   { id: 'appearance', label: '外观', icon: Palette },
+  { id: 'notifications', label: '通知与启动', icon: Bell },
   { id: 'focus', label: '专注', icon: BellRing },
   { id: 'resources', label: '资源管理', icon: Sparkles },
   { id: 'connections', label: '关联服务', icon: Link2 },
@@ -160,7 +163,7 @@ function SettingsPanel() {
   }
   const importPartialBackup = async () => {
     try { if (window.sylunae) {
-      const contents = await window.sylunae.backup.importFile()
+      const contents = await window.sylunae.backup.importFile('partial')
       if (contents) await applyPartialImport(contents)
     } else {
       partialImportInput.current?.click()
@@ -181,6 +184,7 @@ function SettingsPanel() {
       {message && <div className="notice success settings-notice"><Check size={16} /><span>{message}</span><Button variant="ghost" size="sm" onClick={() => setMessage('')}>关闭</Button></div>}
       <div className="settings-section-body">
         {activeSection === 'appearance' && <AppearanceSettings theme={snapshot.settings.theme} palettes={snapshot.settings.themePalettes} privateMode={snapshot.settings.privateMode} onThemeChange={setTheme} onPalettesChange={setThemePalettes} onPrivateModeChange={setPrivateMode} />}
+        {activeSection === 'notifications' && <NotificationSettings />}
         {activeSection === 'focus' && <FocusSettings alarmPath={snapshot.settings.pomodoroAlarmPath} onAlarmPathChange={setPomodoroAlarmPath} />}
         {activeSection === 'resources' && <ResourceSettings />}
         {activeSection === 'connections' && <ConnectionSettings username={username} onUsernameChange={setUsername} onSave={saveUsername} />}
@@ -312,7 +316,7 @@ function FocusSettings({ alarmPath, onAlarmPathChange }: { alarmPath: string; on
 }
 
 function DataSettings({ counts, onExport, onImport, inputRef, onFile, onExportPartial, onImportPartial, partialInputRef, onPartialFile }: { counts: { notes: number; goals: number; tracks: number }; onExport: () => void; onImport: () => void; inputRef: React.RefObject<HTMLInputElement | null>; onFile: (file: File) => void; onExportPartial: (section: PartialBackupSection) => void; onImportPartial: () => void; partialInputRef: React.RefObject<HTMLInputElement | null>; onPartialFile: (file: File) => void }) {
-  return <section className="settings-pane"><SettingHeading icon={<Database />} title="本地数据" /><div className="data-summary"><div><NotebookCount value={counts.notes} label="笔记" /></div><div><NotebookCount value={counts.goals} label="目标" /></div><div><NotebookCount value={counts.tracks} label="音乐索引" /></div></div><div className="settings-actions"><Button variant="outline" className="button" onClick={onExport}><Download size={16} />导出完整备份</Button><Button variant="outline" className="button" onClick={onImport}><Upload size={16} />导入完整备份</Button><input ref={inputRef} hidden type="file" accept="application/json,.json" onChange={(event) => { const file = event.target.files?.[0]; if (file) onFile(file); event.currentTarget.value = '' }} /></div><small className="settings-note">不含音乐原文件和实时 Bangumi 数据。</small><div className="partial-backup-heading"><div><strong>局部备份</strong><small>导入仅替换对应页面。</small></div><Button variant="outline" className="button" onClick={onImportPartial}><Upload size={15} />导入局部备份</Button></div><div className="partial-backup-grid">{partialBackupSectionMeta.map((section) => <div className="partial-backup-item" key={section.id}><div><strong>{section.label}</strong></div><Button variant="ghost" size="sm" className="partial-backup-export" onClick={() => onExportPartial(section.id)}><Download size={14} />导出</Button></div>)}</div><input ref={partialInputRef} hidden type="file" accept="application/json,.json" onChange={(event) => { const file = event.target.files?.[0]; if (file) onPartialFile(file); event.currentTarget.value = '' }} /></section>
+  return <section className="settings-pane"><SettingHeading icon={<Database />} title="本地数据" /><div className="data-summary"><div><NotebookCount value={counts.notes} label="笔记" /></div><div><NotebookCount value={counts.goals} label="目标" /></div><div><NotebookCount value={counts.tracks} label="音乐索引" /></div></div><div className="settings-actions"><Button variant="outline" className="button" onClick={onExport}><Download size={16} />导出完整备份</Button><Button variant="outline" className="button" onClick={onImport}><Upload size={16} />导入完整备份</Button><input ref={inputRef} hidden type="file" onClick={filePicker('backup-import')} accept="application/json,.json" onChange={(event) => { const file = event.target.files?.[0]; if (file) onFile(file); event.currentTarget.value = '' }} /></div><small className="settings-note">不含音乐原文件和实时 Bangumi 数据。</small><div className="partial-backup-heading"><div><strong>局部备份</strong><small>导入仅替换对应页面。</small></div><Button variant="outline" className="button" onClick={onImportPartial}><Upload size={15} />导入局部备份</Button></div><div className="partial-backup-grid">{partialBackupSectionMeta.map((section) => <div className="partial-backup-item" key={section.id}><div><strong>{section.label}</strong></div><Button variant="ghost" size="sm" className="partial-backup-export" onClick={() => onExportPartial(section.id)}><Download size={14} />导出</Button></div>)}</div><input ref={partialInputRef} hidden type="file" onClick={filePicker('backup-import-partial')} accept="application/json,.json" onChange={(event) => { const file = event.target.files?.[0]; if (file) onPartialFile(file); event.currentTarget.value = '' }} /></section>
 }
 
 function AboutSettings() {

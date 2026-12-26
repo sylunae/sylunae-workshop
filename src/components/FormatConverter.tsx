@@ -1,3 +1,4 @@
+import { filePicker } from '../platform/filePicker'
 import { isAndroid } from '../platform/environment'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { ArrowLeftRight, AudioLines, Check, Download, FileImage, FileText, Film, Plus, RefreshCw, Trash2, Upload } from 'lucide-react'
@@ -147,7 +148,7 @@ export function FormatConverter() {
   const Icon = active?.source.category ? icons[active.source.category] : FileText
 
   return <div className="tool-workspace format-converter">
-    <input ref={input} type="file" multiple hidden aria-label="选择待转换文件" onChange={(event) => { void addFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
+    <input ref={input} type="file" onClick={filePicker('conversion-input')} multiple hidden aria-label="选择待转换文件" onChange={(event) => { void addFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
     {!items.length ? <>
       <button className={`audio-editor-dropzone ${loading ? 'loading' : ''}`} disabled={disabled} onClick={() => input.current?.click()} onDragOver={(event) => event.preventDefault()} onDrop={drop}>
         <span className="audio-editor-drop-icon"><ArrowLeftRight size={30} /></span><strong>{loading ? '正在识别文件…' : '选择或拖入文件'}</strong><span className="audio-editor-file-action"><Upload size={14} />选择文件</span>

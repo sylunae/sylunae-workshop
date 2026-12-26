@@ -1,4 +1,5 @@
-import { app, dialog, ipcMain } from 'electron'
+import { openPicker, savePicker } from './pickers'
+import { app, ipcMain } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { access, copyFile, mkdir, mkdtemp, readFile, readdir, stat, writeFile } from 'node:fs/promises'
@@ -247,12 +248,12 @@ export function registerFormatConversion() {
     const results = ids.map((id) => owner.results.get(id)!)
     if (results.length === 1) {
       const result = results[0]
-      const chosen = await dialog.showSaveDialog({ title: '保存转换结果', defaultPath: join(app.getPath('downloads'), result.name), filters: [{ name: extensionOf(result.name).toUpperCase(), extensions: [extensionOf(result.name)] }] })
+      const chosen = await savePicker('conversion-save', { title: '保存转换结果', defaultPath: join(app.getPath('downloads'), result.name), filters: [{ name: extensionOf(result.name).toUpperCase(), extensions: [extensionOf(result.name)] }] })
       if (chosen.canceled || !chosen.filePath) return 0
       await copyFile(result.path, chosen.filePath)
       return 1
     }
-    const chosen = await dialog.showOpenDialog({ title: '保存全部转换结果', defaultPath: app.getPath('downloads'), properties: ['openDirectory', 'createDirectory'] })
+    const chosen = await openPicker('conversion-save-all', { title: '保存全部转换结果', defaultPath: app.getPath('downloads'), properties: ['openDirectory', 'createDirectory'] })
     if (chosen.canceled || !chosen.filePaths[0]) return 0
     for (const result of results) {
       for (let index = 0; ; index++) {

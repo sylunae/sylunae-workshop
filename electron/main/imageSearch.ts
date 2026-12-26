@@ -1,4 +1,5 @@
-import { dialog, ipcMain, shell, type WebContents } from 'electron'
+import { openPicker } from './pickers'
+import { ipcMain, shell, type WebContents } from 'electron'
 import { open, opendir } from 'node:fs/promises'
 import { basename, join, relative } from 'node:path'
 import sharp from 'sharp'
@@ -101,7 +102,7 @@ export function registerImageSearch() {
     if (state.job || state.picking) throw new Error('请等待当前操作结束')
     state.picking = true
     try {
-      const selected = await dialog.showOpenDialog({ title: '选择用于查找的图片', properties: ['openFile'], filters: [{ name: '图片', extensions: imageSearchExtensions }] })
+      const selected = await openPicker('search-reference', { title: '选择用于查找的图片', properties: ['openFile'], filters: [{ name: '图片', extensions: imageSearchExtensions }] })
       if (selected.canceled || !selected.filePaths[0]) return null
       const path = selected.filePaths[0]
       const thumbnail = await preview(path)
@@ -115,7 +116,7 @@ export function registerImageSearch() {
     if (state.job || state.picking) throw new Error('请等待当前操作结束')
     state.picking = true
     try {
-      const selected = await dialog.showOpenDialog({ title: '选择要查找的图片文件夹', properties: ['openDirectory'] })
+      const selected = await openPicker('search-folder', { title: '选择要查找的图片文件夹', properties: ['openDirectory'] })
       if (selected.canceled || !selected.filePaths[0]) return null
       state.folder = selected.filePaths[0]
       state.results.clear()

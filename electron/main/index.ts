@@ -1,5 +1,8 @@
+import { backupExportKey } from '../../src/shared/backupPicker'
+import { openPicker, savePicker } from './pickers'
 import { registerTranslation } from './translation'
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, Notification, protocol, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeImage, nativeTheme, protocol, shell } from 'electron'
+import { minimizeToTray, notify, registerReminders, reveal, themeReady } from './reminders'
 import { registerAppUpdates } from './appUpdates'
 import { driveMediaPath, registerGoogleDriveBackup } from './googleDriveBackup'
 import { driveExtensions, type DriveWhiteNoise } from '../../src/shared/driveBackup'
@@ -909,6 +912,7 @@ function createWindow(): void {
       backgroundThrottling: false,
     },
   })
+  registerReminders(window)
   const contents = window.webContents
   let closeDeadline: ReturnType<typeof setTimeout> | undefined
   const finishClose = () => { if (!window.isDestroyed()) window.destroy() }
@@ -923,7 +927,7 @@ function createWindow(): void {
   window.on('close', (event) => {
     if (quitting || contents.isLoadingMainFrame() || contents.isCrashed()) return
     event.preventDefault()
-    if (closeDeadline) return
+    if (closeDeadline || minimizeToTray(window)) return
     closeDeadline = setTimeout(finishClose, 20_000)
     contents.send('system:before-close')
     window.hide()
@@ -949,7 +953,7 @@ function registerIpc(): void {
   ipcMain.handle('storage:replace', (_event, snapshot: AppSnapshot, whiteNoise?: DriveWhiteNoise, mediaOnly?: boolean) => replaceSnapshot(snapshot, whiteNoise, mediaOnly))
 
   ipcMain.handle('music:pick', async () => {
-    const result = await dialog.showOpenDialog({
+    const result = await openPicker('music-import', {
       title: '选择音乐文件',
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: '音频文件', extensions: [...AUDIO_EXTENSIONS].map((value) => value.slice(1)) }],
@@ -965,10 +969,10 @@ function registerIpc(): void {
   ipcMain.handle('music:search-youtube', (_event, query: unknown) => searchYoutubeVideos(query))
   ipcMain.handle('music:resolve-youtube-audio', (_event, url: unknown) => resolveYoutubeAudio(url))
   ipcMain.handle('music:pick-download-directory', async (_event, currentDirectory: string) => {
-    const defaultPath = typeof currentDirectory === 'string' && sessionDownloadDirectories.has(resolve(currentDirectory))
+    const defaultPath = typeof currentDirectory === 'string' && sessionDownloadDirectories.has(resolve(currentDirectory)) && await stat(currentDirectory).then(info => info.isDirectory(), () => false)
       ? resolve(currentDirectory)
       : getDefaultMusicDirectory()
-    const result = await dialog.showOpenDialog({
+    const result = await openPicker('music-download', {
       title: '选择音乐保存位置',
       defaultPath,
       properties: ['openDirectory', 'createDirectory'],
@@ -993,7 +997,7 @@ function registerIpc(): void {
     if (!event.sender.isDestroyed()) event.sender.send('music:media-tools-progress', progress)
   }))
   ipcMain.handle('music:relocate', async (_event, trackId: string) => {
-    const result = await dialog.showOpenDialog({
+    const result = await openPicker('music-relocate', {
       title: '重新定位音乐文件',
       properties: ['openFile'],
       filters: [{ name: '音频文件', extensions: [...AUDIO_EXTENSIONS].map((value) => value.slice(1)) }],
@@ -1036,7 +1040,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('images:pick', async () => {
-    const result = await dialog.showOpenDialog({
+    const result = await openPicker('gallery-import', {
       title: '选择图片文件',
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: '图片文件', extensions: [...IMAGE_EXTENSIONS].map((value) => value.slice(1)) }],
@@ -1052,9 +1056,10 @@ function registerIpc(): void {
     }
     return assets
   })
-  ipcMain.handle('images:pick-file', async () => {
-    const result = await dialog.showOpenDialog({
-      title: '选择倒数日背景图片',
+  ipcMain.handle('images:pick-file', async (_event, purpose?: string) => {
+    const restore = purpose === 'drive'
+    const result = await openPicker(restore ? 'drive-image' : 'countdown-image', {
+      title: restore ? '选择恢复图片' : '选择倒数日背景图片',
       properties: ['openFile'],
       filters: [{ name: '图片文件', extensions: [...IMAGE_EXTENSIONS].map((value) => value.slice(1)) }],
     })
@@ -1065,7 +1070,7 @@ function registerIpc(): void {
     return { path: filePath, name: basename(filePath) }
   })
   ipcMain.handle('images:pick-root', async (_event, recursive: boolean) => {
-    const result = await dialog.showOpenDialog({ title: '选择图片收藏夹', properties: ['openDirectory'] })
+    const result = await openPicker('gallery-folder', { title: '选择图片收藏夹', properties: ['openDirectory'] })
     if (result.canceled || !result.filePaths[0]) return null
     const directory = resolve(result.filePaths[0])
     sessionImageRootPaths.add(pathKey(directory))
@@ -1097,7 +1102,7 @@ function registerIpc(): void {
   ipcMain.handle('images:relocate-root', async (event, taskId: string, rootId: string, library: ImageLibraryState) => {
     const root = library.roots.find((item) => item.id === rootId)
     if (!root) return null
-    const result = await dialog.showOpenDialog({ title: `重新定位“${root.name}”`, properties: ['openDirectory'] })
+    const result = await openPicker('gallery-relocate-folder', { title: `重新定位“${root.name}”`, properties: ['openDirectory'] })
     if (result.canceled || !result.filePaths[0]) return null
     const directory = resolve(result.filePaths[0])
     sessionImageRootPaths.add(pathKey(directory))
@@ -1111,7 +1116,7 @@ function registerIpc(): void {
   ipcMain.handle('images:relocate-asset', async (_event, assetId: string, library: ImageLibraryState) => {
     const asset = library.assets.find((item) => item.id === assetId)
     if (!asset) return null
-    const result = await dialog.showOpenDialog({ title: `重新定位“${asset.name}”`, properties: ['openFile'], filters: [{ name: '图片文件', extensions: [...IMAGE_EXTENSIONS].map((value) => value.slice(1)) }] })
+    const result = await openPicker('gallery-relocate-image', { title: `重新定位“${asset.name}”`, properties: ['openFile'], filters: [{ name: '图片文件', extensions: [...IMAGE_EXTENSIONS].map((value) => value.slice(1)) }] })
     if (result.canceled || !result.filePaths[0]) return null
     try {
       const filePath = resolve(result.filePaths[0])
@@ -1153,7 +1158,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('backup:export', async (_event, contents: string, defaultName?: string) => {
-    const result = await dialog.showSaveDialog({
+    const result = await savePicker(backupExportKey(defaultName), {
       title: '导出丝月工坊备份',
       defaultPath: typeof defaultName === 'string' && /^[a-zA-Z0-9_-]+\.json$/.test(defaultName) ? defaultName : `sylunae-backup-${new Date().toISOString().slice(0, 10)}.json`,
       filters: [{ name: 'JSON 备份', extensions: ['json'] }],
@@ -1162,8 +1167,8 @@ function registerIpc(): void {
     writeFileSync(result.filePath, contents, 'utf8')
     return true
   })
-  ipcMain.handle('backup:import', async () => {
-    const result = await dialog.showOpenDialog({
+  ipcMain.handle('backup:import', async (_event, kind?: string) => {
+    const result = await openPicker(kind === 'partial' ? 'backup-import-partial' : 'backup-import', {
       title: '导入丝月工坊备份',
       properties: ['openFile'],
       filters: [{ name: 'JSON 备份', extensions: ['json'] }],
@@ -1172,7 +1177,7 @@ function registerIpc(): void {
     return readFileSync(result.filePaths[0], 'utf8')
   })
   ipcMain.on('system:theme-ready', (event) => {
-    BrowserWindow.fromWebContents(event.sender)?.show()
+    themeReady(BrowserWindow.fromWebContents(event.sender))
   })
   ipcMain.handle('system:get-theme', () => nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
   ipcMain.handle('system:open-external', (_event, url: string) => {
@@ -1181,7 +1186,7 @@ function registerIpc(): void {
   ipcMain.handle('system:find-favicon', (_event, url: string) => findFavicon(url))
   ipcMain.handle('system:get-link-preview', (_event, url: string) => getLinkPreview(url))
   ipcMain.handle('system:pick-pomodoro-alarm', async () => {
-    const result = await dialog.showOpenDialog({
+    const result = await openPicker('pomodoro-alarm', {
       title: '选择番茄钟提示音',
       properties: ['openFile'],
       filters: [{ name: '音频文件', extensions: [...AUDIO_EXTENSIONS].map((value) => value.slice(1)) }],
@@ -1196,22 +1201,9 @@ function registerIpc(): void {
     if (!isIndexedPath(filePath) || !existsSync(filePath) || !AUDIO_EXTENSIONS.has(extension)) return null
     return `sylunae-media://audio/${Buffer.from(filePath).toString('base64url')}`
   })
-  ipcMain.handle('system:notify-birthday', (_event, body: unknown) => {
-    if (typeof body !== 'string' || body.length > 1000 || !Notification.isSupported()) return false
-    const notification = new Notification({ title: '丝月工坊 · 生日提醒', body, silent: true })
-    notification.on('click', () => { const owner = BrowserWindow.fromWebContents(_event.sender); owner?.show(); owner?.focus() })
-    notification.on('failed', (_event, error) => console.warn('生日通知发送失败', error))
-    notification.show()
-    return true
-  })
-  ipcMain.handle('system:notify-pomodoro-complete', (_event, focusCompleted: boolean) => {
-    if (!Notification.isSupported()) return
-    new Notification({
-      title: '丝月工坊',
-      body: focusCompleted ? '本轮专注完成，休息一下吧。' : '休息结束，准备开始下一轮专注。',
-      silent: true,
-    }).show()
-  })
+  ipcMain.handle('system:notify-birthday', (_event, body) => notify('丝月工坊 · 生日提醒', body))
+  ipcMain.handle('system:notify-pomodoro-complete', (_event, focusCompleted) =>
+    notify('丝月工坊 · 番茄钟', focusCompleted ? '专注结束，休息一下吧。' : '休息结束，开始下一段专注。'))
 }
 
 app.on('second-instance', () => {
@@ -1221,9 +1213,7 @@ app.on('second-instance', () => {
     if (process.platform === 'darwin') createWindow()
     return
   }
-  if (window.isMinimized()) window.restore()
-  // Hidden windows are either waiting for the renderer theme or flushing pending writes before closing.
-  if (window.isVisible()) window.focus()
+  reveal()
 })
 
 app.whenReady().then(() => {

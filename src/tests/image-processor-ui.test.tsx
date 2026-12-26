@@ -19,7 +19,6 @@ beforeEach(() => {
 afterEach(() => { cleanup(); delete window.sylunae; vi.unstubAllGlobals() })
 
 const imageApi = () => ({
-  rememberImport: vi.fn(async () => {}),
   pickDirectory: vi.fn(async () => '/download'),
   save: vi.fn(async () => '/download/photo.webp'),
   pickFolder: vi.fn(async () => ({ path: '/photos', count: 2, bytes: 300, recursive: false, formats: { PNG: 2 } })),

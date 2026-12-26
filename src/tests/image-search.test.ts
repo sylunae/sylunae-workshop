@@ -9,6 +9,7 @@ import { searchImageFolder, registerImageSearch } from '../../electron/main/imag
 
 const native = vi.hoisted(() => ({ handlers: new Map<string, (...args: any[]) => any>(), selected: '', openPath: vi.fn(async () => ''), reveal: vi.fn() }))
 vi.mock('electron', () => ({
+  app: { getPath: () => root },
   ipcMain: { handle: (channel: string, handler: (...args: any[]) => any) => native.handlers.set(channel, handler) },
   dialog: { showOpenDialog: async () => ({ canceled: !native.selected, filePaths: native.selected ? [native.selected] : [] }) },
   shell: { openPath: native.openPath, showItemInFolder: native.reveal },

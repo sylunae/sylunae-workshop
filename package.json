@@ -93,6 +93,7 @@
     },
     "files": [
       "out/**/*",
+      "build/icon.png",
       "package.json",
       "!node_modules/@capacitor/android/**/*",
       "!node_modules/@capacitor/*/android/**/*",

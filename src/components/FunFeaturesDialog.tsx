@@ -1,3 +1,4 @@
+import { filePicker } from '../platform/filePicker'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Check, ImagePlus, MessageCircleMore, Play, Plus, RotateCcw, Sparkles, Trash2, Upload } from 'lucide-react'
 import { useAppStore } from '../app/AppStore'
@@ -242,12 +243,12 @@ export function FunFeaturesDialog({ open, onOpenChange }: { open: boolean; onOpe
               <div className="fun-feature-asset-row">
                 <span className="fun-feature-asset-icon"><ImagePlus size={16} /></span>
                 <div><strong>小人图片</strong><small>{activeCharacter.image.startsWith('sylunae-drive:') ? '自定义图片未下载' : DESK_COMPANION_PRESETS.some((preset) => preset.image === activeCharacter.image) ? '预设角色图片' : '自定义图片'}</small></div>
-                <input ref={characterInputRef} type="file" accept="image/png,image/webp,image/gif,image/jpeg" hidden onChange={(event) => { void uploadCharacter(event.target.files?.[0]); event.currentTarget.value = '' }} />
+                <input ref={characterInputRef} type="file" onClick={filePicker('character-image')} accept="image/png,image/webp,image/gif,image/jpeg" hidden onChange={(event) => { void uploadCharacter(event.target.files?.[0]); event.currentTarget.value = '' }} />
                 <Button type="button" variant="outline" size="sm" onClick={() => characterInputRef.current?.click()}><Upload />上传</Button>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label="恢复默认小人" title="恢复默认" onClick={() => changeAsset({ image: defaultImage }, '恢复默认图片')}><RotateCcw /></Button>
               </div>
-              <SoundAssetRow label="按下音效" name={activeCharacter.pressSoundName} source={activeCharacter.pressSound} inputRef={pressInputRef} onUpload={(file) => uploadSound('press', file)} onClear={() => changeAsset({ pressSound: '', pressSoundName: '' }, '清空按下音效')} onRestore={() => changeAsset({ pressSound: defaultPressSound, pressSoundName: '默认按下音' }, '恢复默认按下音效')} />
-              <SoundAssetRow label="松开音效" name={activeCharacter.releaseSoundName} source={activeCharacter.releaseSound} inputRef={releaseInputRef} onUpload={(file) => uploadSound('release', file)} onClear={() => changeAsset({ releaseSound: '', releaseSoundName: '' }, '清空松开音效')} onRestore={() => changeAsset({ releaseSound: defaultReleaseSound, releaseSoundName: '默认松开音' }, '恢复默认松开音效')} />
+              <SoundAssetRow pickerId="press-sound" label="按下音效" name={activeCharacter.pressSoundName} source={activeCharacter.pressSound} inputRef={pressInputRef} onUpload={(file) => uploadSound('press', file)} onClear={() => changeAsset({ pressSound: '', pressSoundName: '' }, '清空按下音效')} onRestore={() => changeAsset({ pressSound: defaultPressSound, pressSoundName: '默认按下音' }, '恢复默认按下音效')} />
+              <SoundAssetRow pickerId="release-sound" label="松开音效" name={activeCharacter.releaseSoundName} source={activeCharacter.releaseSound} inputRef={releaseInputRef} onUpload={(file) => uploadSound('release', file)} onClear={() => changeAsset({ releaseSound: '', releaseSoundName: '' }, '清空松开音效')} onRestore={() => changeAsset({ releaseSound: defaultReleaseSound, releaseSoundName: '默认松开音' }, '恢复默认松开音效')} />
             </div>
 
             {assetError && <p className="fun-feature-error">{assetError}</p>}
@@ -268,11 +269,11 @@ export function FunFeaturesDialog({ open, onOpenChange }: { open: boolean; onOpe
   </>
 }
 
-function SoundAssetRow({ label, name, source, inputRef, onUpload, onClear, onRestore }: { label: string; name: string; source: string; inputRef: RefObject<HTMLInputElement | null>; onUpload: (file?: File) => void | Promise<void>; onClear: () => void; onRestore: () => void }) {
+function SoundAssetRow({ pickerId, label, name, source, inputRef, onUpload, onClear, onRestore }: { pickerId: string; label: string; name: string; source: string; inputRef: RefObject<HTMLInputElement | null>; onUpload: (file?: File) => void | Promise<void>; onClear: () => void; onRestore: () => void }) {
   return <div className="fun-feature-asset-row">
     <span className="fun-feature-asset-icon"><Play size={15} /></span>
     <div><strong>{label}</strong><small className={source.startsWith('data:') || source.startsWith('blob:') ? 'user-content' : undefined}>{name || '未设置（保持静音）'}</small></div>
-    <input ref={inputRef} type="file" accept="audio/*" hidden onChange={(event) => { void onUpload(event.target.files?.[0]); event.currentTarget.value = '' }} />
+    <input ref={inputRef} type="file" onClick={filePicker(pickerId)} accept="audio/*" hidden onChange={(event) => { void onUpload(event.target.files?.[0]); event.currentTarget.value = '' }} />
     <Button type="button" variant="ghost" size="icon-sm" disabled={!source} aria-label={`试听${label}`} title="试听" onClick={() => previewSound(source)}><Play /></Button>
     <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()}><Upload />上传</Button>
     <Button type="button" variant="ghost" size="icon-sm" disabled={!source} aria-label={`清空${label}`} title="清空" onClick={onClear}><Trash2 /></Button>
